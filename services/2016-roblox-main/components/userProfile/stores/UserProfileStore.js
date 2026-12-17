@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
 import { createContainer } from "unstated-next";
-import getFlag from "../../../lib/getFlag";
-import { getFollowersCount, getFollowingsCount, getFriends, getFriendStatus, isAuthenticatedUserFollowingUserId } from "../../../services/friends";
-import { getUserGames } from "../../../services/games";
-import { getUserGroups } from "../../../services/groups";
-import { getPreviousUsernames, getUserInfo, getUserStatus } from "../../../services/users";
 
 const UserProfileStore = createContainer(() => {
   const [userId, setUserId] = useState(null);
@@ -12,80 +7,46 @@ const UserProfileStore = createContainer(() => {
   const [lastError, setLastError] = useState(null);
   const [userInfo, setUserInfo] = useState(null);
   const [status, setStatus] = useState(null);
-  const [previousNames, setPreviousNames] = useState(null);
-  const [friends, setFriends] = useState(null);
-  const [followersCount, setFollowersCount] = useState(null);
-  const [followingsCount, setFollowingsCount] = useState(null);
+  const [previousNames, setPreviousNames] = useState([]);
+  const [friends, setFriends] = useState([]);
+  const [followersCount, setFollowersCount] = useState(0);
+  const [followingsCount, setFollowingsCount] = useState(0);
   const [friendStatus, setFriendStatus] = useState(null);
-  const [groups, setGroups] = useState(null);
-  const [createdGames, setCreatedGames] = useState(null);
+  const [groups, setGroups] = useState([]);
+  const [createdGames, setCreatedGames] = useState([]);
   const [tab, setTab] = useState('About');
-  const [isFollowing, setIsFollowing] = useState(null);
+  const [isFollowing, setIsFollowing] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
-    getUserInfo({ userId }).then(result => {
-      setUserInfo(result);
-      setUsername(result.name);
-    }).catch(e => {
-      setLastError('InvalidUserId');
-    });
-    getPreviousUsernames({ userId: userId }).then(setPreviousNames);
-    if (getFlag('userProfileUserStatusEnabled', true))
-      getUserStatus({ userId }).then(setStatus);
-    getFollowersCount({ userId }).then(setFollowersCount);
-    getFollowingsCount({ userId }).then(setFollowingsCount);
-    getFriends({ userId }).then(setFriends);
-    getUserGroups({ userId }).then(setGroups);
-    getUserGames({ userId, cursor: '' }).then(d => {
-      setCreatedGames(d.data);
-    });
-    isAuthenticatedUserFollowingUserId({
-      userId,
-    }).then(setIsFollowing);
+    fetch('/v1/users/authenticated')
+      .then(r => (r.ok ? r.json() : null))
+      .then(me => {
+        if (!me || String(me.id) !== String(userId)) {
+          setLastError('InvalidUserId');
+          return;
+        }
+        setUsername(me.name);
+        setUserInfo({ id: me.id, name: me.name, displayName: me.name, description: '', isBanned: false });
+        setStatus({ status: '' });
+      });
   }, [userId]);
 
   return {
-    userId,
-    setUserId,
-
-    lastError,
-    setLastError,
-
-    username,
-    userInfo,
-
-    status,
-    setStatus,
-
-    previousNames,
-    setPreviousNames,
-
-    followersCount,
-    setFollowersCount,
-    followingsCount,
-    setFollowingsCount,
-
-    friends,
-    setFriends,
-    friendStatus,
-    setFriendStatus,
-
-    groups,
-    setGroups,
-
-    createdGames,
-    setCreatedGames,
-
-    tab,
-    setTab,
-
-    isFollowing,
-    setIsFollowing,
-
-    getFriendStatus: (authenticatedUserId) => {
-      getFriendStatus({ authenticatedUserId, userId }).then(setFriendStatus);
-    },
+    userId, setUserId,
+    lastError, setLastError,
+    username, userInfo,
+    status, setStatus,
+    previousNames, setPreviousNames,
+    followersCount, setFollowersCount,
+    followingsCount, setFollowingsCount,
+    friends, setFriends,
+    friendStatus, setFriendStatus,
+    groups, setGroups,
+    createdGames, setCreatedGames,
+    tab, setTab,
+    isFollowing, setIsFollowing,
+    getFriendStatus: () => {},
   }
 });
 
