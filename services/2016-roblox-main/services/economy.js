@@ -7,8 +7,11 @@ export const getResellers = ({ assetId, cursor, limit }) => {
   return request('GET', url);
 }
 
-export const getRobux = ({ userId }) => {
-  return request('GET', getFullUrl('economy', '/v1/users/' + userId + '/currency')).then(d => d.data);
+export const getRobux = () => {
+  return fetch('/api/currency').then(r => {
+    if (!r.ok) throw new Error('Currency error ' + r.status);
+    return r.json();
+  });
 }
 
 export const getRobuxGroup = ({ groupId }) => {
@@ -126,7 +129,7 @@ export const createCurrencyExchangeOrder = async ({
   currency,
   amount,
   isMarketOrder,
-                                                    desiredRate,
+  desiredRate,
 }) => {
   return request('POST', getFullUrl('economy', '/v2/currency-exchange/orders/create'), {
     amount,
