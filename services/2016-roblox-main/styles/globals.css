@@ -109,3 +109,11 @@ html div.container {
 .br-none {
 	border-radius: 0!important;
 }
+
+img[alt="Syntax"] {
+	width: 150px !important;
+	height: 150px !important;
+	border-radius: 50%;
+	background: #bbb;
+	content: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+}
