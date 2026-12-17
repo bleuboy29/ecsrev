@@ -27,6 +27,8 @@
     ]
   },
   "dependencies": {
+    "pg": "^8",
+    "bcryptjs": "^2",
     "@microsoft/signalr": "^6.0.9",
     "axios": "^0.21.4",
     "bootstrap": "^5.1.0",
