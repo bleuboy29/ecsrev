@@ -1,12 +1,16 @@
 import request from "../lib/request"
 import { getFullUrl } from "../lib/request";
 
-export const login = ({ username, password }) => {
-  return request('POST', getFullUrl('auth', '/v2/login'), {
-    ctype: 'username',
-    cvalue: username,
-    password,
+export const login = async ({ username, password }) => {
+  const r = await fetch('/api/mylogin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
   });
+  if (!r.ok) {
+    throw new Error(r.status === 401 ? 'Wrong username or password' : 'Server error ' + r.status);
+  }
+  alert('Password is correct!');
 }
 
 export const logout = () => {
