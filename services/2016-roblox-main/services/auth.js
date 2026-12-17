@@ -10,7 +10,7 @@ export const login = async ({ username, password }) => {
   if (!r.ok) {
     throw new Error(r.status === 401 ? 'Wrong username or password' : 'Server error ' + r.status);
   }
-  alert('Password is correct!');
+    window.location.href = '/home';
 }
 
 export const logout = () => {
