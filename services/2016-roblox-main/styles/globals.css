@@ -1,136 +1,119 @@
-import React, { useEffect, useState } from "react";
-import { createUseStyles } from "react-jss";
-import { getFriends } from "../../services/friends";
-import AuthenticationStore from "../../stores/authentication";
-import AdSkyscraper from "../ad/adSkyscraper"
-import useCardStyles from "../userProfile/styles/card";
-import FriendEntry from "./components/friendEntry";
-import DashboardStore from "./stores/dashboardStore";
-
-const useStyles = createUseStyles({
-  container: {
-    maxWidth: '1200px!Important',
-  },
-  avatarCircle: {
-    width: '100%',
-    maxWidth: '150px',
-    aspectRatio: '1 / 1',
-    borderRadius: '50%',
-    background: 'white',
-    border: '1px solid #c3c3c3',
-    boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
-    overflow: 'hidden',
-  },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover',
-    display: 'block',
-    transition: 'opacity 0.4s ease',
-  },
-  helloMessage: {
-    fontWeight: 600,
-    fontSize: '40px',
-    '@media(min-width: 980px)': {
-      marginTop: '60px',
-      marginLeft: '20px',
-    }
-  },
-  subHeader: {
-    fontWeight: 300,
-    fontSize: '24px',
-    color: '#4a4a4a',
-  },
-  card: {
-    boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
-  },
-  friendRow: {
-    flexFlow: 'row',
-    marginRight: '-7px',
-    overflow: 'auto',
-  },
-  mainBody: {
-    background: '#e3e3e3',
-  },
-});
-
-const categories = ['Continue Playing', 'Recommended'];
-
-const MyDashboard = props => {
-  const s = useStyles();
-  const cardStyles = useCardStyles();
-  const auth = AuthenticationStore.useContainer();
-  const { friends, setFriends } = DashboardStore.useContainer();
-  const [avatarVisible, setAvatarVisible] = useState(false);
-
-  // сначала пустой круг, через 1 секунду появляется бекон
-  useEffect(() => {
-    const t = setTimeout(() => setAvatarVisible(true), 1000);
-    return () => clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
-    if (!auth.userId) return;
-    getFriends({
-      userId: auth.userId,
-    }).then(d => {
-      if (Array.isArray(d) && d.length > 0) {
-        setFriends(d);
-      }
-    }).catch(() => {});
-  }, [auth.userId]);
-
-  if (!auth.userId) return null;
-  return <div className={'container ' + s.container}>
-    <div className='row'>
-      <div className='d-none d-lg-flex col-2'><AdSkyscraper context='dashboard-left' /></div>
-      <div className={'col-12 col-lg-8 ' + s.mainBody}>
-        <div className='row'>
-          <div className='col-3'>
-            <div className={s.avatarCircle}>
-              <img
-                className={s.avatarImage}
-                src='/img/bacon.png'
-                alt='avatar'
-                style={{ opacity: avatarVisible ? 1 : 0 }}
-              />
-            </div>
-          </div>
-          <div className='col-9'>
-            <h3 className={s.helloMessage}>Hello, {auth.username}!</h3>
-          </div>
-        </div>
-        {friends && <div className='row mt-4'>
-          <div className='col-12'>
-            <h3 className={s.subHeader}>Friends ({friends.length})</h3>
-            <div className={'card pt-3 pb-3 ps-3 pe-2 ' + s.card}>
-              <div className={'row ' + s.friendRow}>
-                {friends.map(v => <FriendEntry key={v.id} {...v} />)}
-              </div>
-            </div>
-          </div>
-        </div>
-        }
-        {categories.map(title => <div className='row mt-4' key={title}>
-          <div className='col-12'>
-            <h3 className={s.subHeader}>{title}</h3>
-            <div className={'card p-3 ' + s.card}>No games yet</div>
-          </div>
-        </div>)}
-        <div className='row mt-4'>
-          <div className='col-12 col-md-6'>
-            <div className={cardStyles.card}>
-              <div className='p-2'>
-                <h3 className={s.subHeader}>MY FEED</h3>
-                <p>Nothing here yet</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className='d-none d-lg-flex col-2'><AdSkyscraper context='dashboard-right'></AdSkyscraper></div>
-    </div>
-  </div>
+html,
+body {
+	padding: 0;
+	margin: 0;
+	font-family: 'Source Sans Pro', Arial, Helvetica, sans-serif;
+	font-size: 14px;
+	min-height: 100vh;
+}
+div#__next > div > div.container {
+	min-height: 100vh;
+}
+html > body {
+	font-family: 'Source Sans Pro', serif;
 }
 
-export default MyDashboard;
+a {
+	color: inherit;
+	text-decoration: none;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+input.form-control::placeholder {
+	color: '#fff';
+}
+
+.divider-right {
+	border-right: 1px solid #c3c3c3;
+}
+
+.divider-top,
+.divider-bottom {
+	border-top: 1px solid #c3c3c3;
+}
+.divider-top-thick {
+	border-top: 2px solid #c3c3c3;
+}
+.divider-light {
+	border-color: #ebebeb;
+}
+html a,
+p > a,
+a,
+/*a:active,*/
+.fake-link {
+	color: #0055b3; /*Orignial: #0055b3;*/
+	text-decoration: none !important;
+	cursor: pointer;
+}
+
+a.nav-link:focus, a.nav-link:hover {
+	color: white;
+}
+
+.truncate {
+	white-space: nowrap;
+	overflow-x: hidden;
+	text-overflow: ellipsis;
+}
+
+a.normal {
+	color: #000;
+}
+a.normal:hover {
+	color: '#0055b3';
+}
+
+html {
+	width: 100%;
+	overflow-x: hidden;
+}
+
+html,
+body,
+p,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+a,
+span,
+li,
+ul,
+ol,
+div {
+	line-height: normal;
+}
+
+html div.container {
+	max-width: 970px;
+}
+
+.cursor-pointer {
+	cursor: pointer;
+}
+
+.float-left {
+	float: left;
+}
+
+.float-right {
+	float: right;
+}
+
+.br-none {
+	border-radius: 0!important;
+}
+
+img[alt="Syntax"] {
+	width: 150px !important;
+	height: 150px !important;
+	border-radius: 50%;
+	background: #bbb;
+	content: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+}
