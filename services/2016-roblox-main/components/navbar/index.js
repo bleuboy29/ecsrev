@@ -13,7 +13,8 @@ import Search from "./components/search";
 
 const useNavBarStyles = createUseStyles({
   navbar: {
-    backgroundColor: p => p.theme === themeType.obc2016 ? '#393939' : '#0074BD',
+    backgroundColor: p => p.theme === themeType.obc2016 ? '#393939' : p.theme === themeType.korone ? '#8A5149' : '#0074BD',
+    borderBottomColor: p => p.theme === themeType.korone ? '#8A5149' : undefined,
     paddingTop: '6px',
     paddingBottom: '3px',
   },
