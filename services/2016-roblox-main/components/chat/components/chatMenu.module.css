@@ -7,7 +7,7 @@
 }
 
 .chatMenuHeader {
-    background: rgb(24, 155, 243);
+    background: var(--theme-accent, rgb(24, 155, 243));
     height: 32px;
     border-top-right-radius: 4px;
     border-top-left-radius: 4px;
