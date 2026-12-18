@@ -49,6 +49,15 @@ export default async function handler(req, res) {
   const notFound = () => res.status(404).json({ errors: [{ code: 0, message: 'Not found' }] });
 
   try {
+    // оранжевая полоса сверху
+    if (req.method === 'GET' && route === 'api/alerts/alert-info') {
+      return res.status(200).json({
+        IsVisible: true,
+        Text: 'WINTER BUILDING EVENT!',
+        LinkUrl: '',
+      });
+    }
+
     // кто сейчас вошёл
     if (req.method === 'GET' && route === 'users/v1/users/authenticated') {
       const session = getSession(req);
