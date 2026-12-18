@@ -32,7 +32,7 @@ const useNavSideBarStyles = createUseStyles({
   },
   upgradeNowButton: {
     marginTop: '10px',
-    background: '#01a2fd',
+    background: 'var(--theme-accent, #01a2fd)',
     fontSize: '15px',
     fontWeight: 500,
     width: '100%',
@@ -42,7 +42,7 @@ const useNavSideBarStyles = createUseStyles({
     color: 'white',
     borderRadius: '4px',
     '&:hover': {
-      background: '#3ab8ff',
+      background: 'var(--theme-accent, #3ab8ff)',
     },
   },
 });
