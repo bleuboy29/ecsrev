@@ -53,7 +53,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET' && route === 'api/alerts/alert-info') {
       return res.status(200).json({
         IsVisible: true,
-        Text: 'WINTER BUILDING EVENT!',
+        Text: 'Rendering BUGS!!! Also the render generates default player',
         LinkUrl: '',
       });
     }
