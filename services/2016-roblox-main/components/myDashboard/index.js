@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { createUseStyles } from "react-jss";
 import { getFriends } from "../../services/friends";
 import AuthenticationStore from "../../stores/authentication";
@@ -19,6 +19,14 @@ const useStyles = createUseStyles({
     background: 'white',
     border: '1px solid #c3c3c3',
     boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    display: 'block',
+    transition: 'opacity 0.4s ease',
   },
   helloMessage: {
     fontWeight: 600,
@@ -53,6 +61,13 @@ const MyDashboard = props => {
   const cardStyles = useCardStyles();
   const auth = AuthenticationStore.useContainer();
   const { friends, setFriends } = DashboardStore.useContainer();
+  const [avatarVisible, setAvatarVisible] = useState(false);
+
+  // сначала пустой круг, через 1 секунду появляется бекон
+  useEffect(() => {
+    const t = setTimeout(() => setAvatarVisible(true), 1000);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (!auth.userId) return;
@@ -72,7 +87,14 @@ const MyDashboard = props => {
       <div className={'col-12 col-lg-8 ' + s.mainBody}>
         <div className='row'>
           <div className='col-3'>
-            <div className={s.avatarCircle}></div>
+            <div className={s.avatarCircle}>
+              <img
+                className={s.avatarImage}
+                src='/img/bacon.png'
+                alt={auth.username}
+                style={{ opacity: avatarVisible ? 1 : 0 }}
+              />
+            </div>
           </div>
           <div className='col-9'>
             <h3 className={s.helloMessage}>Hello, {auth.username}!</h3>
