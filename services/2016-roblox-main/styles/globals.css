@@ -115,5 +115,6 @@ img[alt="Syntax"] {
 	height: 150px !important;
 	border-radius: 50%;
 	background: #bbb;
-	content: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+	object-fit: cover;
+	content: url("/img/bacon.png");
 }
