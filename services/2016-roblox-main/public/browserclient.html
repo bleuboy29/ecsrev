@@ -6257,6 +6257,8 @@ step(dt);updateMultiplayer(dt);draw()})(last);
 
         <script>
             (function () {
+                var ROOM_API = "/api/room";
+
                 function fail(msg) {
                     document.getElementById("start").disabled = false;
                     showClientError(msg);
@@ -6264,16 +6266,107 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                 function j(url) {
                     return fetch(url, { credentials: "include" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
                 }
-                async function autoStart() {
-                    var m = location.pathname.match(/\/games\/(\d+)\//);
-                    var placeId = m ? m[1] : new URLSearchParams(location.search).get("placeId");
-                    if (!placeId) { fail("No game id in the URL."); return; }
+                function sleep(ms) {
+                    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+                }
 
-                    // ник с сайта
-                    var name = "Guest" + (1000 + Math.floor(Math.random() * 9000));
-                    var me = await j("/api/apisite/users/v1/users/authenticated");
-                    if (me && me.name) { name = me.name; }
-                    document.getElementById("username").value = name;
+                // ---- комнаты на сервере сайта ----
+                function roomAsk(params) {
+                    return fetch(ROOM_API + "?" + new URLSearchParams(params).toString(), { cache: "no-store" })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .catch(function () { return null; });
+                }
+                function roomBeat(placeId, code, extra) {
+                    var body = { placeId: Number(placeId), code: code };
+                    for (var k in (extra || {})) { body[k] = extra[k]; }
+                    return fetch(ROOM_API, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(body),
+                        keepalive: true
+                    }).catch(function () {});
+                }
+                function setUrl(placeId, code) {
+                    try { history.replaceState(null, "", "/games/" + placeId + "/BrowserClient/start/" + code); } catch (e) {}
+                }
+
+                // запоминаем, когда комната закрылась (ошибка подключения, хост ушёл и т.д.)
+                var lastLeave = null;
+                var origLeave = leaveRoom;
+                leaveRoom = function (message, isError) {
+                    lastLeave = { msg: String(message || ""), t: Date.now() };
+                    return origLeave.apply(this, arguments);
+                };
+
+                // подключаемся к комнате по коду: "joined" | "full" | "fail"
+                function tryJoin(code) {
+                    return new Promise(function (resolve) {
+                        lastLeave = null;
+                        document.getElementById("roomCode").value = code;
+                        joinRoom();
+                        var t0 = Date.now();
+                        var iv = setInterval(function () {
+                            if (Net.mode === "guest") {
+                                clearInterval(iv);
+                                resolve("joined");
+                            } else if (lastLeave) {
+                                clearInterval(iv);
+                                resolve(/full/i.test(lastLeave.msg) ? "full" : "fail");
+                            } else if (Date.now() - t0 > 35000) {
+                                clearInterval(iv);
+                                resolve("fail");
+                            }
+                        }, 200);
+                    });
+                }
+
+                // создаём комнату с нужным кодом: возвращает итоговый код или ""
+                function createRoom(code) {
+                    return new Promise(function (resolve) {
+                        var forced = code;
+                        var origMake = netMakeCode;
+                        netMakeCode = function () {
+                            if (forced) { var c = forced; forced = null; return c; }
+                            return origMake();
+                        };
+                        lastLeave = null;
+                        hostRoom();
+                        var t0 = Date.now();
+                        var iv = setInterval(function () {
+                            if (Net.mode === "host") {
+                                clearInterval(iv);
+                                netMakeCode = origMake;
+                                resolve(Net.roomCode);
+                            } else if (lastLeave || Date.now() - t0 > 30000) {
+                                clearInterval(iv);
+                                netMakeCode = origMake;
+                                resolve("");
+                            }
+                        }, 200);
+                    });
+                }
+
+                function keepRoomAlive(placeId) {
+                    var iv = setInterval(function () {
+                        if (Net.mode !== "host") { clearInterval(iv); return; }
+                        roomBeat(placeId, Net.roomCode, { players: Object.keys(Net.players).length + 1 });
+                    }, 8000);
+                    addEventListener("pagehide", function () {
+                        if (Net.mode === "host") { roomBeat(placeId, Net.roomCode, { action: "close" }); }
+                    });
+                }
+
+                async function hostFlow(placeId, code) {
+                    var finalCode = await createRoom(code);
+                    if (!finalCode) {
+                        roomBeat(placeId, code, { action: "close" });
+                        fail("Could not create the room. The multiplayer server may be down.");
+                        return;
+                    }
+                    if (finalCode !== code) { roomBeat(placeId, code, { action: "close" }); }
+                    roomBeat(placeId, finalCode, { players: 1 });
+                    setUrl(placeId, finalCode);
+                    keepRoomAlive(placeId);
 
                     // название игры и автор
                     var details = await j("/api/apisite/games/v1/games/multiget-place-details?placeIds=" + placeId);
@@ -6286,9 +6379,9 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                     // .rbxl этой игры
                     var resp;
                     try { resp = await fetch("/api/apisite/develop/v1/places/" + placeId + "/rbxl", { credentials: "include" }); }
-                    catch (e) { fail("Could not download the game file."); return; }
-                    if (resp.status === 404) { fail("This game has no .rbxl file yet, or it is private."); return; }
-                    if (!resp.ok) { fail("Could not download the game file (error " + resp.status + ")."); return; }
+                    catch (e) { roomBeat(placeId, finalCode, { action: "close" }); fail("Could not download the game file."); return; }
+                    if (resp.status === 404) { roomBeat(placeId, finalCode, { action: "close" }); fail("This game has no .rbxl file yet, or it is private."); return; }
+                    if (!resp.ok) { roomBeat(placeId, finalCode, { action: "close" }); fail("Could not download the game file (error " + resp.status + ")."); return; }
                     var blob = await resp.blob();
                     var fileName = "place.rbxl";
                     try { fileName = decodeURIComponent(resp.headers.get("X-File-Name") || fileName); } catch (e) {}
@@ -6297,6 +6390,42 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                     document.getElementById("rbxlxFile").files = dt.files;
 
                     startGame();
+                }
+
+                async function autoStart() {
+                    var m = location.pathname.match(/\/games\/(\d+)\/BrowserClient\/start(?:\/([A-Za-z0-9]{6}))?/i);
+                    var placeId = m ? m[1] : new URLSearchParams(location.search).get("placeId");
+                    if (!placeId) { fail("No game id in the URL."); return; }
+                    var urlCode = m && m[2] ? m[2].toUpperCase() : "";
+
+                    // ник с сайта
+                    var name = "Guest" + (1000 + Math.floor(Math.random() * 9000));
+                    var me = await j("/api/apisite/users/v1/users/authenticated");
+                    if (me && me.name) { name = me.name; }
+                    document.getElementById("username").value = name;
+
+                    // ищем комнату: если есть живая, заходим в неё, если нет, создаём свою
+                    var exclude = "";
+                    for (var attempt = 0; attempt < 8; attempt++) {
+                        var params = { placeId: placeId };
+                        if (urlCode) { params.code = urlCode; }
+                        if (exclude) { params.exclude = exclude; }
+                        var room = await roomAsk(params);
+                        if (!room || !room.code) { fail("Could not reach the room server."); return; }
+                        urlCode = room.code;
+                        setUrl(placeId, room.code);
+
+                        if (room.host) {
+                            await hostFlow(placeId, room.code);
+                            return;
+                        }
+
+                        var result = await tryJoin(room.code);
+                        if (result === "joined") { return; } // дальше хост сам пришлёт карту, игра стартует
+                        if (result === "full") { exclude = room.code; urlCode = ""; continue; }
+                        await sleep(4000); // хост мог упасть: через ~25 секунд сервер отдаст комнату новому хосту
+                    }
+                    fail("Could not join the room. Try again in a minute.");
                 }
                 autoStart().catch(function (e) { fail((e && e.message) || "The game could not be started."); });
             })();
