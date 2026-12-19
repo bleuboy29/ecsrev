@@ -1,5 +1,7 @@
+// services/2016-roblox-main/components/userProfile/stores/UserProfileStore.js  (заменить целиком)
 import { useEffect, useState } from "react";
 import { createContainer } from "unstated-next";
+import { getFriends, getFriendStatus } from "../../../services/friends";
 
 const UserProfileStore = createContainer(() => {
   const [userId, setUserId] = useState(null);
@@ -32,6 +34,7 @@ const UserProfileStore = createContainer(() => {
         setStatus({ status: '' });
       })
       .catch(() => setLastError('InvalidUserId'));
+    getFriends({ userId }).then(setFriends).catch(() => {});
   }, [userId]);
 
   return {
@@ -48,7 +51,9 @@ const UserProfileStore = createContainer(() => {
     createdGames, setCreatedGames,
     tab, setTab,
     isFollowing, setIsFollowing,
-    getFriendStatus: () => {},
+    getFriendStatus: (authenticatedUserId) => {
+      getFriendStatus({ authenticatedUserId, userId }).then(setFriendStatus).catch(() => {});
+    },
   }
 });
 
