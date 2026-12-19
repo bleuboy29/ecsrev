@@ -1,52 +1,59 @@
-const fs = require('fs');
-const path = require('path');
-const configPath = path.join(__dirname, path.sep + 'config.json');
-if (!fs.existsSync(configPath)) {
-  throw new Error('Configuration could not be found at location: ' + configPath);
-}
-const config = JSON.parse(fs.readFileSync(configPath).toString('utf-8'));
+import { Pool } from 'pg';
 
-module.exports = {
-  reactStrictMode: true,
-  serverRuntimeConfig: config.serverRuntimeConfig,
-  publicRuntimeConfig: config.publicRuntimeConfig,
-  async redirects() {
-    return [
-      {
-        source: '/catalog.aspx',
-        destination: '/catalog',
-        permanent: true,
-      },
-      /*
-      {
-        source: '/catalog/:id/:name',
-        destination: '/redirect-item?id=:id',
-        permanent: false,
-      },
-       */
-      {
-        source: '/groups/:id/:name',
-        destination: '/My/Groups.aspx?gid=:id',
-        permanent: false,
-      },
-    ]
-  },
-  async rewrites() {
-    return [
-      { source: '/Login/Negotiate.ashx', destination: '/api/login/negotiate' },
-      { source: '/Login', destination: '/api/login' },
-      { source: '/login/v1', destination: '/api/login/v1' },
-      { source: '/MobileAPI/CheckPackage', destination: '/api/mobileapi/checkpackage' },
-      { source: '/mobileapi/check-app-version', destination: '/api/mobileapi/check-app-version' },
-      { source: '/mobileapi/login', destination: '/api/mobileapi/login' },
-      { source: '/device/initialize', destination: '/api/device/initialize' },
-      { source: '/sponsoredpage/list-json', destination: '/api/sponsoredpage/list-json' },
-      { source: '/Game/PlaceLauncher.ashx', destination: '/api/game/placelauncher' },
-      { source: '/Game/Join.ashx', destination: '/api/game/join' },
-      { source: '/Setting/QuietGet/AndroidAppSettings', destination: '/api/settings/androidappsettings' },
-    ];
-  },
-  webpack: (config, { buildId, dev, isServer, defaultLoaders, webpack }) => {
-    return config
-  },
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
+
+export default async function handler(req, res) {
+  try {
+    let userId = null;
+
+    if (req.cookies && req.cookies['.ROBLOSECURITY']) {
+      userId = req.cookies['.ROBLOSECURITY'];
+    } else if (req.headers.cookie) {
+      const m = req.headers.cookie.match(/\.ROBLOSECURITY=([^;]+)/);
+      if (m) userId = m[1];
+    }
+
+    if (!userId) {
+      return res.status(401).json({ errors: [{ code: 0, message: 'Unauthorized' }] });
+    }
+
+    const { rows } = await pool.query(
+      'select id, username from public."user" where id = $1',
+      [Number(userId)]
+    );
+    const user = rows[0];
+
+    if (!user) {
+      return res.status(401).json({ errors: [{ code: 0, message: 'User not found' }] });
+    }
+
+    return res.status(200).json({
+      UserId: Number(user.id),
+      Username: user.username,
+      DisplayName: user.username,
+      Email: '',
+      EmailVerified: true,
+      IsEmailVerified: true,
+      HasPasswordSet: true,
+      RobuxBalance: 0,
+      TicketsBalance: 0,
+      IsAnyBuildersClubMember: false,
+      IsPremium: false,
+      ThumbnailUrl: '',
+      AgeBracket: 0,
+      Roles: [],
+      isBanned: false,
+      UserAbove13: true,
+      UserUnder13: false,
+      MembershipType: 0,
+      AccountAgeDays: 0,
+      RobloxUserId: Number(user.id),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ errors: [{ code: 0, message: 'Server error' }] });
+  }
 }
