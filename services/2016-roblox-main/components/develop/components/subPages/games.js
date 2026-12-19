@@ -41,7 +41,7 @@ const GamesSubPage = props => {
       setGames(null);
       setGames(await getUserGames({ userId: auth.userId, cursor: '' }));
     } catch (e) {
-      alert('Could not create game: ' + e.message);
+      alert(e.response?.data?.errors?.[0]?.message || e.message);
     }
   };
 
