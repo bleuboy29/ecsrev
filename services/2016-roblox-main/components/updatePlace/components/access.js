@@ -3,16 +3,20 @@ import {useEffect, useState} from "react";
 import ActionButton from "../../actionButton";
 import useButtonStyles from "../../../styles/buttonStyles";
 import {setUniverseMaxPlayers} from "../../../services/develop";
+import request, {getFullUrl} from "../../../lib/request";
 
 const Access = props => {
   const s = useButtonStyles();
   const store = updatePlaceStore.useContainer();
   const [maxPlayers, setMaxPlayers] = useState(10);
+  const [isPublic, setIsPublic] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   const resetForm = () => {
+    if (!store.details) return;
     setFeedback(null);
     setMaxPlayers(store.details.maxPlayerCount);
+    setIsPublic(!!store.details.isPublic);
   }
 
   const save = () => {
@@ -23,6 +27,7 @@ const Access = props => {
         universeId: store.details.universeId,
         maxPlayers: maxPlayers,
       }),
+      request('PATCH', getFullUrl('develop', `/v1/universes/${store.details.universeId}`), {isPublic}),
     ]).then(() => {
       window.location.reload();
     }).catch(e => {
@@ -50,6 +55,14 @@ const Access = props => {
             return <option value={i+10} key={i}>{i+10}</option>
           })}
         </select>
+      </div>
+
+      <div className='mt-4'>
+        <p className='fw-bold mb-1'>Visibility:</p>
+        <label>
+          <input type='checkbox' checked={isPublic} onChange={e => setIsPublic(e.target.checked)} /> Public
+          (shown in Games and in your profile Creations)
+        </label>
       </div>
 
       <div className='mt-4'>
