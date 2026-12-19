@@ -4,14 +4,12 @@ import { getFriends } from "../../services/friends";
 import AuthenticationStore from "../../stores/authentication";
 import AdSkyscraper from "../ad/adSkyscraper"
 import useCardStyles from "../userProfile/styles/card";
-import FriendEntry from "./components/friendEntry";
 import DashboardStore from "./stores/dashboardStore";
 
 const useStyles = createUseStyles({
   container: {
     maxWidth: '1200px!Important',
   },
-  // шапка: аватар + приветствие, на телефоне тоже в одну строку
   headerRow: {
     display: 'flex',
     alignItems: 'center',
@@ -48,18 +46,65 @@ const useStyles = createUseStyles({
       marginLeft: '20px',
     }
   },
+  sectionHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: '8px',
+  },
   subHeader: {
+    margin: 0,
     fontWeight: 300,
     fontSize: '24px',
     color: '#4a4a4a',
   },
+  seeAll: {
+    background: '#00a2ff',
+    color: 'white !important',
+    fontSize: '16px',
+    lineHeight: '1.2',
+    padding: '6px 28px',
+    textDecoration: 'none',
+    '&:hover': {
+      background: '#25b0ff',
+    },
+  },
   card: {
     boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
   },
+  friendsCard: {
+    background: 'white',
+    boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
+    padding: '20px 14px 14px',
+  },
   friendRow: {
-    flexFlow: 'row',
-    marginRight: '-7px',
-    overflow: 'auto',
+    display: 'flex',
+    flexWrap: 'nowrap',
+    overflowX: 'auto',
+    gap: '12px',
+  },
+  friend: {
+    flex: '0 0 auto',
+    width: '112px',
+    textAlign: 'center',
+    textDecoration: 'none',
+    color: '#4a4a4a !important',
+  },
+  friendAvatar: {
+    width: '112px',
+    height: '112px',
+    borderRadius: '50%',
+    background: 'white',
+    border: '1px solid #e3e3e3',
+    boxShadow: '0 2px 6px rgba(25,25,25,0.2)',
+    overflow: 'hidden',
+    marginBottom: '8px',
+  },
+  friendName: {
+    fontSize: '16px',
+    overflow: 'hidden',
+    whiteSpace: 'nowrap',
+    textOverflow: 'ellipsis',
   },
   mainBody: {
     background: '#e3e3e3',
@@ -75,7 +120,6 @@ const MyDashboard = props => {
   const { friends, setFriends } = DashboardStore.useContainer();
   const [avatarVisible, setAvatarVisible] = useState(false);
 
-  // сначала пустой круг, через 1 секунду появляется бекон
   useEffect(() => {
     const t = setTimeout(() => setAvatarVisible(true), 1000);
     return () => clearTimeout(t);
@@ -93,6 +137,7 @@ const MyDashboard = props => {
   }, [auth.userId]);
 
   if (!auth.userId) return null;
+  const list = Array.isArray(friends) ? friends : [];
   return <div className={'container ' + s.container}>
     <div className='row'>
       <div className='d-none d-lg-flex col-2'><AdSkyscraper context='dashboard-left' /></div>
@@ -108,23 +153,35 @@ const MyDashboard = props => {
           </div>
           <h3 className={s.helloMessage}>Hello, {auth.username}!</h3>
         </div>
-        {friends && <div className='row mt-4'>
-          <div className='col-12'>
-            <h3 className={s.subHeader}>Friends ({friends.length})</h3>
-            <div className={'card pt-3 pb-3 ps-3 pe-2 ' + s.card}>
-              <div className={'row ' + s.friendRow}>
-                {friends.map(v => <FriendEntry key={v.id} {...v} />)}
-              </div>
-            </div>
+
+        <div className='mt-4'>
+          <div className={s.sectionHeader}>
+            <h3 className={s.subHeader}>Friends ({list.length})</h3>
+            <a className={s.seeAll} href={`/users/${auth.userId}/friends`}>See All</a>
+          </div>
+          <div className={s.friendsCard}>
+            {list.length === 0 ? <div>No friends yet</div> : <div className={s.friendRow}>
+              {list.map(v => {
+                const name = v.name || v.username || v.displayName || 'User';
+                return <a key={v.id} className={s.friend} href={`/users/${v.id}/profile`}>
+                  <div className={s.friendAvatar}>
+                    <img className={s.avatarImage} src='/img/bacon.png' alt={name} />
+                  </div>
+                  <div className={s.friendName}>{name}</div>
+                </a>
+              })}
+            </div>}
           </div>
         </div>
-        }
-        {categories.map(title => <div className='row mt-4' key={title}>
-          <div className='col-12'>
+
+        {categories.map(title => <div className='mt-4' key={title}>
+          <div className={s.sectionHeader}>
             <h3 className={s.subHeader}>{title}</h3>
-            <div className={'card p-3 ' + s.card}>No games yet</div>
+            <a className={s.seeAll} href='/games'>See All</a>
           </div>
+          <div className={'card p-3 ' + s.card}>No games yet</div>
         </div>)}
+
         <div className='row mt-4'>
           <div className='col-12 col-md-6'>
             <div className={cardStyles.card}>
