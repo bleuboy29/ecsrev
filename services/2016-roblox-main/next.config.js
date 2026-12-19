@@ -35,9 +35,15 @@ module.exports = {
     return [
       { source: '/Login/Negotiate.ashx', destination: '/api/login/negotiate' },
       { source: '/Login', destination: '/api/login' },
+      { source: '/login/v1', destination: '/api/login/v1' },
       { source: '/MobileAPI/CheckPackage', destination: '/api/mobileapi/checkpackage' },
+      { source: '/mobileapi/check-app-version', destination: '/api/mobileapi/check-app-version' },
+      { source: '/mobileapi/login', destination: '/api/mobileapi/login' },
+      { source: '/device/initialize', destination: '/api/device/initialize' },
+      { source: '/sponsoredpage/list-json', destination: '/api/sponsoredpage/list-json' },
       { source: '/Game/PlaceLauncher.ashx', destination: '/api/game/placelauncher' },
       { source: '/Game/Join.ashx', destination: '/api/game/join' },
+      { source: '/Setting/QuietGet/AndroidAppSettings', destination: '/api/settings/androidappsettings' },
     ];
   },
   webpack: (config, { buildId, dev, isServer, defaultLoaders, webpack }) => {
