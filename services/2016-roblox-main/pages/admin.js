@@ -77,7 +77,7 @@ const css = `
 .desk .dk-table .btn.light{padding:4px 12px;font-size:12px;color:#444;background:#f6f7f8}
 .adm pre{margin:0;font:16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
 `;
-const TABS = [['users', 'Users'], ['codes', 'Codes'], ['reports', 'Reports'], ['catalog', 'Catalog'], ['games', 'Games'], ['system', 'System'], ['security', 'Security']];
+const TABS = [['users', 'Users'], ['codes', 'Codes'], ['rewards', 'Rewards'], ['reports', 'Reports'], ['alts', 'Alts'], ['tx', 'Transactions'], ['catalog', 'Catalog'], ['games', 'Games'], ['system', 'System'], ['security', 'Security']];
 const fmt = d => (d ? new Date(d).toLocaleDateString() : '-');
 const num = n => Number(n).toLocaleString();
 
@@ -247,6 +247,59 @@ function Manage({ id, onBack }) {
   </>;
 }
 
+
+function MassReward({ reload }) {
+  const [f, setF] = useState({ currency: 'robux', amount: '100' });
+  return <>
+    <h1>Mass reward</h1>
+    <Card title='Reward all active players'>
+      <div className='row'>
+        <div><label>Currency</label><select value={f.currency} onChange={e => setF({ ...f, currency: e.target.value })}><option value='robux'>Robux</option><option value='tickets'>Tickets</option></select></div>
+        <div><label>Amount (negative takes away)</label><input type='number' value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></div>
+      </div>
+      <button className='btn' onClick={async () => {
+        if (!window.confirm('Give ' + f.amount + ' ' + f.currency + ' to ALL non-banned players?')) return;
+        const r = await fetch('/api/panel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'mass_reward', ...f }) });
+        const d = await r.json().catch(() => ({}));
+        alert(r.ok ? 'Done: ' + d.count + ' players' : d.error || 'Error');
+      }}>Give to everyone</button>
+    </Card>
+  </>;
+}
+
+function Alts({ data }) {
+  return <>
+    <h1>Scan for alts</h1>
+    <Card title='Accounts sharing an IP'>
+      {!data.groups.length ? <p className='muted'>No matches.</p> : <table><thead><tr>{['IP hash', 'Accounts'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{data.groups.map(g => <tr key={g.hash}><td><code>{g.hash}</code></td>
+          <td style={{ whiteSpace: 'normal' }}>{g.users.map(u => <span key={u.id}><a href={`/users/${u.id}/profile`}>{u.username}</a>{u.banned && <> <span className='tag red'>Banned</span></>}{'  '}</span>)}</td></tr>)}</tbody></table>}
+    </Card>
+  </>;
+}
+
+function Transactions({ data }) {
+  const [rows, setRows] = useState(data.rows);
+  const [uid, setUid] = useState('');
+  async function search() {
+    const r = await fetch('/api/panel?' + new URLSearchParams({ tab: 'tx', uid }));
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) setRows(d.rows);
+  }
+  return <>
+    <h1>User transactions</h1>
+    <Card title='Filter'>
+      <label>User ID (empty = everyone)</label><input value={uid} onChange={e => setUid(e.target.value)} />
+      <button className='btn' onClick={search}>Search</button>
+    </Card>
+    <Card title='Transactions'>
+      {!rows.length ? <p className='muted'>No transactions.</p> : <table><thead><tr>{['Time', 'User', 'Currency', 'Amount', 'Reason'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map(t => <tr key={t.id}><td>{new Date(t.created_at).toLocaleString()}</td><td>{t.username || '#' + t.user_id}</td><td>{t.currency}</td>
+          <td style={{ color: Number(t.amount) < 0 ? '#c0392b' : '#2e7d4f' }}>{Number(t.amount) > 0 ? '+' : ''}{num(t.amount)}</td><td>{t.reason}</td></tr>)}</tbody></table>}
+    </Card>
+  </>;
+}
+
 function Reports({ data, reload }) {
   const [open, setOpen] = useState(null);
   const [pun, setPun] = useState('none');
@@ -315,7 +368,7 @@ function Catalog({ data, reload }) {
     <Card title='Items'>
       {!data.items.length ? <p className='muted'>No items.</p> : <table><thead><tr>{['#', 'Name', 'Type', 'Price', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td>{i.name}</td><td>{i.type}</td><td>R${num(i.price)}</td>
-          <td><button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
+          <td><button className='btn light' onClick={async () => { const p = window.prompt('New price for ' + i.name, i.price); if (p !== null && await call({ action: 'update_item', id: i.id, price: p })) reload(); }}>Price</button> <button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
     </Card>
   </>;
 }
@@ -335,9 +388,9 @@ function Security({ data }) {
 }
 
 const GROUPS = [
-  ['User Admin', [['users', 'Find user'], ['create', 'Create user']]],
+  ['User Admin', [['users', 'Find user'], ['create', 'Create user'], ['alts', 'Scan for alts'], ['tx', 'User transactions']]],
   ['Moderation', [['reports', 'Reports'], ['security', 'Admin log']]],
-  ['Billing', [['codes', 'Promo codes']]],
+  ['Billing', [['rewards', 'Mass reward'], ['codes', 'Promo codes']]],
   ['Asset', [['catalog', 'Find / create item']]],
   ['Other', [['games', 'Games'], ['system', 'System']]],
 ];
@@ -375,6 +428,7 @@ export default function Admin() {
     const p = { data, reload: () => load(tab) };
     body = tab === 'users' ? <Users {...p} filter={filter} setFilter={setFilter} wide={wide} />
       : tab === 'create' ? <CreateUser reload={p.reload} />
+      : tab === 'rewards' ? <MassReward {...p} /> : tab === 'alts' ? <Alts {...p} /> : tab === 'tx' ? <Transactions {...p} />
       : tab === 'reports' ? <Reports {...p} /> : tab === 'codes' ? <Codes {...p} />
       : tab === 'catalog' ? <Catalog {...p} /> : tab === 'system' ? <System {...p} />
       : tab === 'security' ? <Security {...p} />
