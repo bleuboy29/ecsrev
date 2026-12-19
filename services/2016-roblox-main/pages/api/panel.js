@@ -68,6 +68,18 @@ export default async function handler(req, res) {
           ipBanned: h ? (await q('select 1 from public.banned_ips where hash = $1', [h])).rowCount > 0 : false,
         });
       }
+      if (tab === 'alts') {
+        return res.json({ me: me.username, groups: (await q(`select last_ip_hash as hash,
+          json_agg(json_build_object('id', id, 'username', username, 'banned', banned) order by id) as users
+          from public."user" where last_ip_hash is not null group by last_ip_hash having count(*) > 1
+          order by count(*) desc limit 100`)).rows });
+      }
+      if (tab === 'tx') {
+        const uid = req.query.uid ? int(req.query.uid) : null;
+        return res.json({ me: me.username, rows: (await q(`select t.*, u.username from public.transactions t
+          left join public."user" u on u.id = t.user_id where ($1::int8 is null or t.user_id = $1::int8)
+          order by t.id desc limit 100`, [uid])).rows });
+      }
       return res.json({ me: me.username });
     }
 
@@ -87,6 +99,7 @@ export default async function handler(req, res) {
         const amount = int(b.amount), id = int(b.id);
         if (amount === null || id === null) return bad('Bad number');
         await q(`update public."user" set ${b.action} = greatest(0, ${b.action} + $1) where id = $2`, [amount, id]);
+        await q('insert into public.transactions (user_id, currency, amount, reason) values ($1, $2, $3, $4)', [id, b.action, amount, 'Admin: ' + me.username]);
         await log('Gave ' + b.action, `user #${id}: ${amount}`);
         break;
       }
@@ -186,6 +199,24 @@ export default async function handler(req, res) {
       case 'delete_item': {
         await q('delete from public.catalog_items where id = $1', [int(b.id)]);
         await log('Deleted item', `#${b.id}`);
+        break;
+      }
+      case 'mass_reward': {
+        const cur = b.currency === 'tickets' ? 'tickets' : 'robux';
+        const amount = int(b.amount);
+        if (amount === null || amount === 0 || Math.abs(amount) > 1000000000) return bad('Bad amount');
+        const r = await q(`with u as (update public."user" set ${cur} = greatest(0, ${cur} + $1::bigint)
+          where not (banned and (ban_until is null or ban_until > now())) returning id)
+          insert into public.transactions (user_id, currency, amount, reason) select id, $2::text, $1::bigint, $3::text from u`,
+          [amount, cur, 'Mass reward: ' + me.username]);
+        await log('Mass reward', `${amount} ${cur} to ${r.rowCount} users`);
+        return res.json({ ok: true, count: r.rowCount });
+      }
+      case 'update_item': {
+        const price = int(b.price);
+        if (price === null || price < 0) return bad('Bad price');
+        await q('update public.catalog_items set price = $1 where id = $2', [price, int(b.id)]);
+        await log('Changed item price', `#${b.id}: ${price}`);
         break;
       }
       default:
