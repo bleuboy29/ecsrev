@@ -4663,10 +4663,12 @@ setChat(!chatOn);if(IS_MOBILE&&chatOn)input.focus()};
 input.addEventListener('blur',()=>{if(!IS_MOBILE||!chatOn)return;blurClosedAt=Date.now();input.value='';setChat(false)});
 if(IS_MOBILE)toggleItem.onclick=()=>setMsgs(!msgsOn);
 let lastSubmit=0;
+const CHAT_LOG_URL='https://syntax0ne.vercel.app/api/chatlog';
+function logChat(m){try{fetch(CHAT_LOG_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:pName,text:m,room:(Net&&Net.roomCode)||''}),keepalive:true}).catch(()=>{})}catch(e){}}
 function submitChat(){
 const n=Date.now();if(n-lastSubmit<250)return;lastSubmit=n;
 const m=input.value.trim();if(m&&plCommand(m)){input.value='';input.blur();if(IS_MOBILE)setChat(false);return}
-if(m){say(pName,m,'#4ba3ff');bubbleSay(m);if(Net.mode!=='')Net.sendChat(m)}
+if(m){say(pName,m,'#4ba3ff');bubbleSay(m);logChat(m);if(Net.mode!=='')Net.sendChat(m)}
 input.value='';input.blur();
 if(IS_MOBILE)setChat(false)}
 const isEnter=e=>e.key==='Enter'||e.code==='Enter'||e.code==='NumpadEnter'||e.keyCode===13||e.which===13;
