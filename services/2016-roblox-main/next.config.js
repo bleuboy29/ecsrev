@@ -26,6 +26,7 @@ module.exports = {
   },
   async rewrites() {
     return [
+      { source: '/games/:id/BrowserClient/start', destination: '/browserclient.html' },
       { source: '/Login/Negotiate.ashx', destination: '/api/login/negotiate' },
       { source: '/Login', destination: '/api/login' },
       { source: '/login/v1', destination: '/api/login/v1' },
