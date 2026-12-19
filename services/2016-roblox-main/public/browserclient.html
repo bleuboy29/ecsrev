@@ -4005,6 +4005,7 @@ const IS_MOBILE=(()=>{const ua=navigator.userAgent||'',uad=navigator.userAgentDa
 if(uad&&uad.mobile===true)return true;
 if(/Android|iPhone|iPad|iPod|Mobile|Silk|IEMobile|BlackBerry|webOS|Opera Mini/i.test(ua))return true;
 if(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)return true;
+try{if(window.matchMedia&&navigator.maxTouchPoints>0&&(matchMedia('(pointer: coarse)').matches||!matchMedia('(any-pointer: fine)').matches))return true}catch(e){}
 return false})();
 const IS_TOUCH_DEV=IS_MOBILE;
 let tablet=false;try{tablet=IS_MOBILE&&localStorage.getItem('tabletMode')==='1'}catch(e){}
