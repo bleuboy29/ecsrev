@@ -11,8 +11,18 @@ const useStyles = createUseStyles({
   container: {
     maxWidth: '1200px!Important',
   },
+  // шапка: аватар + приветствие, на телефоне тоже в одну строку
+  headerRow: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: '16px',
+    padding: '12px 0',
+  },
   avatarCircle: {
-    width: '100%',
+    flex: '0 0 auto',
+    width: '28vw',
+    minWidth: '84px',
     maxWidth: '150px',
     aspectRatio: '1 / 1',
     borderRadius: '50%',
@@ -24,15 +34,17 @@ const useStyles = createUseStyles({
   avatarImage: {
     width: '100%',
     height: '100%',
-    objectFit: 'cover',
+    objectFit: 'contain',
     display: 'block',
     transition: 'opacity 0.4s ease',
   },
   helloMessage: {
+    margin: 0,
+    minWidth: 0,
     fontWeight: 600,
-    fontSize: '40px',
+    fontSize: 'clamp(22px, 6vw, 40px)',
+    overflowWrap: 'anywhere',
     '@media(min-width: 980px)': {
-      marginTop: '60px',
       marginLeft: '20px',
     }
   },
@@ -85,20 +97,16 @@ const MyDashboard = props => {
     <div className='row'>
       <div className='d-none d-lg-flex col-2'><AdSkyscraper context='dashboard-left' /></div>
       <div className={'col-12 col-lg-8 ' + s.mainBody}>
-        <div className='row'>
-          <div className='col-3'>
-            <div className={s.avatarCircle}>
-              <img
-                className={s.avatarImage}
-                src='/img/bacon.png'
-                alt={auth.username}
-                style={{ opacity: avatarVisible ? 1 : 0 }}
-              />
-            </div>
+        <div className={s.headerRow}>
+          <div className={s.avatarCircle}>
+            <img
+              className={s.avatarImage}
+              src='/img/bacon.png'
+              alt={auth.username}
+              style={{ opacity: avatarVisible ? 1 : 0 }}
+            />
           </div>
-          <div className='col-9'>
-            <h3 className={s.helloMessage}>Hello, {auth.username}!</h3>
-          </div>
+          <h3 className={s.helloMessage}>Hello, {auth.username}!</h3>
         </div>
         {friends && <div className='row mt-4'>
           <div className='col-12'>
