@@ -19,17 +19,19 @@ const UserProfileStore = createContainer(() => {
 
   useEffect(() => {
     if (!userId) return;
-    fetch('/v1/users/authenticated')
-      .then(r => (r.ok ? r.json() : null))
-      .then(me => {
-        if (!me || String(me.id) !== String(userId)) {
-          setLastError('InvalidUserId');
-          return;
-        }
-        setUsername(me.name);
-        setUserInfo({ id: me.id, name: me.name, displayName: me.name, description: '', isBanned: false });
+    setUserInfo(null);
+    setLastError(null);
+    fetch('/api/user-info?id=' + encodeURIComponent(userId))
+      .then(r => {
+        if (!r.ok) throw new Error('not found');
+        return r.json();
+      })
+      .then(u => {
+        setUsername(u.name);
+        setUserInfo(u);
         setStatus({ status: '' });
-      });
+      })
+      .catch(() => setLastError('InvalidUserId'));
   }, [userId]);
 
   return {
