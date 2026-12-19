@@ -3,8 +3,8 @@ import jwt from 'jsonwebtoken';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
-const COOLDOWN_HOURS = 1;            // кулдаун между созданием игр
-const COOLDOWN_EXEMPT_IDS = [1];       // id без кулдауна, например [1]
+const COOLDOWN_HOURS = 23;            // кулдаун между созданием игр
+const COOLDOWN_EXEMPT_IDS = [];       // id без кулдауна, например [1]
 const MAX_RBXL_BYTES = 3 * 1024 * 1024;
 
 const pool = new Pool({
@@ -275,6 +275,47 @@ export default async function handler(req, res) {
       return res.status(200).json({
         data: ids.map(id => ({ targetId: id, state: 'Completed', imageUrl: map[id] || placeholder })),
       });
+    }
+
+    // страница игры: каталог говорит "это не обычный ассет" (код 11), фронтенд берёт данные из place details
+    if (req.method === 'POST' && route === 'catalog/v1/catalog/items/details') {
+      return res.status(406).json({ errors: [{ code: 11, message: 'Bad asset type' }] });
+    }
+
+    // страница игры: детали universe
+    if (req.method === 'GET' && route === 'games/v1/games') {
+      const ids = String(req.query.universeIds || '').split(',').map(Number).filter(Number.isFinite);
+      const { rows } = await pool.query(
+        `select u.id, u.root_asset_id, u.is_public, u.creator_id, u.created_at, u.updated_at,
+                a.name, a.description, us.username, coalesce(p.max_player_count, 10) as max_players
+         from public.universe u
+         join public.asset a on a.id = u.root_asset_id
+         join public."user" us on us.id = u.creator_id
+         left join public.asset_place p on p.asset_id = u.root_asset_id
+         where u.id = any($1::bigint[])`, [ids]);
+      return res.status(200).json({
+        data: rows.filter(r => r.is_public || Number(r.creator_id) === meId).map(r => ({
+          id: Number(r.id), rootPlaceId: Number(r.root_asset_id),
+          name: r.name, description: r.description || '',
+          sourceName: r.name, sourceDescription: r.description || '',
+          creator: { id: Number(r.creator_id), type: 'User', name: r.username, isRNVAccount: false },
+          price: null, allowedGearGenres: [], allowedGearCategories: [], isGenreEnforced: false,
+          copyingAllowed: false, playing: 0, visits: 0, maxPlayers: r.max_players,
+          created: r.created_at, updated: r.updated_at,
+          studioAccessToApisAllowed: false, createVipServersAllowed: false,
+          universeAvatarType: 'MorphToR15', genre: 'All', isAllGenre: true,
+          isFavoritedByUser: false, favoritedCount: 0,
+        })),
+      });
+    }
+
+    // страница игры: картинки (пока пусто) и голоса
+    if (req.method === 'GET' && /^games\/v2\/games\/\d+\/media$/.test(route)) {
+      return res.status(200).json({ data: [] });
+    }
+    if (req.method === 'GET' && route === 'games/v1/games/votes') {
+      const ids = String(req.query.universeIds || '').split(',').map(Number).filter(Number.isFinite);
+      return res.status(200).json({ data: ids.map(id => ({ id, upVotes: 0, downVotes: 0 })) });
     }
 
     // создать игру (кулдаун 23 часа)
