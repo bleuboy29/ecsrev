@@ -45,6 +45,36 @@ const css = `
 .adm .cl td{padding:5px 8px;font-size:13px}
 .adm .cl .btn{padding:4px 10px;font-size:12px}
 .adm .cl input,.adm .cl select,.adm .cl textarea{padding:4px 8px;font-size:13px}
+.adm.desk{background:#eef1f4;font-size:14px}
+.adm .dk-top{display:flex;align-items:center;gap:12px;padding:8px 20px;background:#eceeef;border-bottom:1px solid #d9dde2;flex-wrap:wrap}
+.adm .dk-top b{font-size:15px;margin-right:8px}
+.adm .dk-top input{width:210px;margin:0;padding:6px 10px;font-size:13px}
+.adm .dk-who{margin-left:auto;font-size:14px}
+.adm .dk-wrap{display:flex;align-items:flex-start;gap:20px;padding:14px}
+.adm .dk-side{width:210px;flex:none;background:#fff;border:1px solid #d9dde2;border-radius:4px;overflow:hidden}
+.adm .dk-side h3{margin:0;background:#3b87d0;color:#fff;font-size:15px;padding:14px}
+.adm .dk-side section{padding:12px 14px;border-top:1px solid #eceff2}
+.adm .dk-side section:first-of-type{border-top:0}
+.adm .dk-side b{display:block;margin-bottom:6px}
+.adm .dk-side a{display:block;padding:3px 0;text-decoration:none!important;font-size:14px}
+.adm .dk-side a.on{font-weight:700}
+.adm .dk-main{flex:1;min-width:0}
+.desk .adm-card>h2{background:#3b87d0;font-size:16px;padding:10px 16px}
+.desk .adm-body{padding:14px 16px}
+.desk h1{font-size:24px;margin:4px 0 14px}
+.desk .btn{background:#3b87d0;border-color:#3b87d0}
+.desk .btn.red{background:#c0392b;border-color:#c0392b}
+.desk .btn.light{background:#fff;color:#2a5f93;border-color:#cbd1d8}
+.desk .tag{font-size:11px;padding:1px 7px}
+.adm .dk-head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.adm .dk-head h1{margin:0 14px 0 4px}
+.adm .dk-head label{font-size:11px;text-transform:uppercase;letter-spacing:.3px}
+.adm .dk-head input,.adm .dk-head select{margin:3px 0 0;padding:7px 10px;font-size:13px;width:150px}
+.adm .dk-head .btn{margin-left:auto;padding:10px 44px;font-weight:600}
+.adm .dk-table{background:#fff;border:1px solid #d9dde2;border-radius:4px;overflow-x:auto}
+.desk .dk-table th{background:#3b87d0;color:#fff;font-size:12px;padding:10px 12px}
+.desk .dk-table td{padding:10px 12px;font-size:13px}
+.desk .dk-table .btn.light{padding:4px 12px;font-size:12px;color:#444;background:#f6f7f8}
 .adm pre{margin:0;font:16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
 `;
 const TABS = [['users', 'Users'], ['codes', 'Codes'], ['reports', 'Reports'], ['catalog', 'Catalog'], ['games', 'Games'], ['system', 'System'], ['security', 'Security']];
@@ -59,39 +89,48 @@ async function call(body) {
 }
 const Card = ({ title, children }) => <div className='adm-card'><h2>{title}</h2><div className='adm-body'>{children}</div></div>;
 
-function Users({ data, reload, filter, setFilter }) {
-  const [sel, setSel] = useState(null);
+function CreateUser({ reload }) {
   const [nu, setNu] = useState({ username: '', password: '' });
+  return <Card title='Create user'>
+    <label>Username</label><input value={nu.username} onChange={e => setNu({ ...nu, username: e.target.value })} />
+    <label>Password</label><input type='password' value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} />
+    <button className='btn' onClick={async () => { if (await call({ action: 'create_user', ...nu })) { setNu({ username: '', password: '' }); reload(); } }}>Create</button>
+  </Card>;
+}
+
+function Users({ data, reload, filter, setFilter, wide }) {
+  const [sel, setSel] = useState(null);
   const set = k => e => setFilter({ ...filter, [k]: e.target.value });
   if (sel) return <Manage id={sel} onBack={next => { setSel(next || null); if (!next) reload(); }} />;
+  const table = <table><thead><tr>{['#', 'Name', 'Created', 'Last Online', 'Status', 'RBX', 'TIX', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+    <tbody>{data.users.map(x => <tr key={x.id}>
+      <td>{x.id}</td><td><a href={`/users/${x.id}/profile`}>{x.username}</a>{x.username === 'Syntax' && <> <span className='tag red'>Creator</span></>}</td>
+      <td>{fmt(x.created_at)}</td><td>{fmt(x.last_online)}</td>
+      <td><span className={'tag ' + (x.banned ? 'red' : 'green')}>{x.banned ? 'Banned' : 'OK'}</span></td>
+      <td>R${num(x.robux)}</td><td>T${num(x.tickets)}</td>
+      <td><button className='btn light' onClick={() => setSel(x.id)}>Manage</button></td></tr>)}</tbody></table>;
+  const sorts = <>
+    <div><label>Sort</label><select value={filter.sort} onChange={set('sort')}><option>ASC</option><option>DESC</option></select></div>
+    <div><label>Sort column</label><select value={filter.column} onChange={set('column')}>{['id', 'username', 'created_at', 'robux', 'tickets'].map(c => <option key={c}>{c}</option>)}</select></div>
+    <div><label>Limit</label><select value={filter.limit} onChange={set('limit')}><option>25</option><option>50</option><option>100</option></select></div></>;
+  if (wide) return <>
+    <div className='dk-head'>
+      <h1>Players</h1>{sorts}
+      <div><label>Search</label><input placeholder='Name or ID' value={filter.search} onChange={set('search')} /></div>
+      <button className='btn' onClick={reload}>Search</button>
+    </div>
+    <div className='dk-table'>{table}</div>
+  </>;
   return <>
     <h1>Players</h1>
     <Card title='Find user'>
-      <div className='row'>
-        <div><label>Search</label><input placeholder='Name or ID' value={filter.search} onChange={set('search')} /></div>
-        <div><label>Sort</label><select value={filter.sort} onChange={set('sort')}><option>ASC</option><option>DESC</option></select></div>
-        <div><label>Sort column</label><select value={filter.column} onChange={set('column')}>{['id', 'username', 'created_at', 'robux', 'tickets'].map(c => <option key={c}>{c}</option>)}</select></div>
-        <div><label>Limit</label><select value={filter.limit} onChange={set('limit')}><option>25</option><option>50</option><option>100</option></select></div>
-      </div>
+      <div className='row'><div><label>Search</label><input placeholder='Name or ID' value={filter.search} onChange={set('search')} /></div>{sorts}</div>
       <button className='btn' onClick={reload}>Search</button>
     </Card>
-    <Card title='Players'>
-      <table><thead><tr>{['#', 'Name', 'Created', 'Last Online', 'Status', 'RBX', 'TIX', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-        <tbody>{data.users.map(x => <tr key={x.id}>
-          <td>{x.id}</td><td><a href={`/users/${x.id}/profile`}>{x.username}</a>{x.username === 'Syntax' && <> <span className='tag red'>Creator</span></>}</td>
-          <td>{fmt(x.created_at)}</td><td>{fmt(x.last_online)}</td>
-          <td><span className={'tag ' + (x.banned ? 'red' : 'green')}>{x.banned ? 'Banned' : 'OK'}</span></td>
-          <td>R${num(x.robux)}</td><td>T${num(x.tickets)}</td>
-          <td><button className='btn light' onClick={() => setSel(x.id)}>Manage</button></td></tr>)}</tbody></table>
-    </Card>
-    <Card title='Create user'>
-      <label>Username</label><input value={nu.username} onChange={e => setNu({ ...nu, username: e.target.value })} />
-      <label>Password</label><input type='password' value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} />
-      <button className='btn' onClick={async () => { if (await call({ action: 'create_user', ...nu })) { setNu({ username: '', password: '' }); reload(); } }}>Create</button>
-    </Card>
+    <Card title='Players'>{table}</Card>
+    <CreateUser reload={reload} />
   </>;
 }
-
 
 function Manage({ id, onBack }) {
   const [d, setD] = useState(null);
@@ -295,11 +334,32 @@ function Security({ data }) {
   </Card></>;
 }
 
+const GROUPS = [
+  ['User Admin', [['users', 'Find user'], ['create', 'Create user']]],
+  ['Moderation', [['reports', 'Reports'], ['security', 'Admin log']]],
+  ['Billing', [['codes', 'Promo codes']]],
+  ['Asset', [['catalog', 'Find / create item']]],
+  ['Other', [['games', 'Games'], ['system', 'System']]],
+];
+
+function useWide() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia('(min-width: 900px)');
+    const on = () => setWide(m.matches);
+    on();
+    m.addListener(on);
+    return () => m.removeListener(on);
+  }, []);
+  return wide;
+}
+
 export default function Admin() {
   const [tab, setTab] = useState('users');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState({ sort: 'ASC', column: 'id', limit: '25', search: '' });
+  const wide = useWide();
 
   async function load(t = tab) {
     const r = await fetch('/api/panel?' + new URLSearchParams({ ...filter, tab: t }));
@@ -313,12 +373,32 @@ export default function Admin() {
   if (error) body = <p>{error}</p>;
   else if (data) {
     const p = { data, reload: () => load(tab) };
-    body = tab === 'users' ? <Users {...p} filter={filter} setFilter={setFilter} />
+    body = tab === 'users' ? <Users {...p} filter={filter} setFilter={setFilter} wide={wide} />
+      : tab === 'create' ? <CreateUser reload={p.reload} />
       : tab === 'reports' ? <Reports {...p} /> : tab === 'codes' ? <Codes {...p} />
       : tab === 'catalog' ? <Catalog {...p} /> : tab === 'system' ? <System {...p} />
       : tab === 'security' ? <Security {...p} />
       : <><h1>Games</h1><Card title='Games'><p className='muted'>Nothing here yet.</p></Card></>;
   }
+  const find = () => { setTab('users'); load('users'); };
+
+  if (wide) return <div className='adm desk'>
+    <style dangerouslySetInnerHTML={{ __html: css }} />
+    <div className='dk-top'>
+      <b>Customer Service &amp; Moderation</b>
+      <input placeholder='User name or ID' value={filter.search} onChange={e => setFilter({ ...filter, search: e.target.value })} onKeyDown={e => e.key === 'Enter' && find()} />
+      <button className='btn' onClick={find}>Find user</button>
+      <span className='dk-who'>Hi {data ? data.me : '...'} <span className='tag' style={{ background: '#7d55c7' }}>Owner</span> | <a href='/home'>Back to site</a></span>
+    </div>
+    <div className='dk-wrap'>
+      <div className='dk-side'>
+        <h3>Customer Service</h3>
+        {GROUPS.map(([g, items]) => <section key={g}><b>{g}</b>{items.map(([k, t]) => <a key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</a>)}</section>)}
+      </div>
+      <div className='dk-main'>{body}</div>
+    </div>
+  </div>;
+
   return <div className='adm'>
     <style dangerouslySetInnerHTML={{ __html: css }} />
     <div className='adm-top'>{TABS.map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
