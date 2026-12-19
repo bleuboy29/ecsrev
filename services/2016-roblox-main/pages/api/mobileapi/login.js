@@ -32,6 +32,18 @@ export default async function handler(req, res) {
 
     res.setHeader('Set-Cookie', `.ROBLOSECURITY=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
 
+    // Формируем объект User (нужен APK 2015)
+    const userObj = {
+      UserID: Number(user.id),
+      Username: user.username,
+      DisplayName: user.username,
+      RobuxBalance: 0,
+      TicketsBalance: 0,
+      IsAnyBuildersClubMember: false,
+      ThumbnailUrl: '',
+      IsPremium: false,
+    };
+
     return res.status(200).json({
       Status: 'OK',
       UserID: Number(user.id),
@@ -41,6 +53,10 @@ export default async function handler(req, res) {
       IsAnyBuildersClubMember: false,
       ThumbnailUrl: '',
       IsPremium: false,
+      // вложенный объект User (на случай, если APK ждёт его)
+      User: userObj,
+      // дублируем в camelCase (иногда APK ждёт так)
+      user: userObj,
     });
   } catch (e) {
     console.error(e);
