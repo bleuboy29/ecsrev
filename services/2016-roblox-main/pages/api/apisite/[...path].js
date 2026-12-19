@@ -277,6 +277,29 @@ export default async function handler(req, res) {
       });
     }
 
+    // поиск пользователей
+    if (req.method === 'GET' && route === 'search/users/results') {
+      const keyword = String(req.query.keyword || '').trim().slice(0, 50);
+      const limit = Math.min(Math.max(Number(req.query.maxRows) || 12, 1), 50);
+      const offset = Math.max(Number(req.query.startIndex) || 0, 0);
+      const like = '%' + keyword.replace(/[\\%_]/g, '\\$&') + '%';
+      const total = (await pool.query(
+        'select count(*)::int as c from public."user" where username ilike $1', [like])).rows[0].c;
+      const { rows } = await pool.query(
+        'select id, username from public."user" where username ilike $1 order by username limit $2 offset $3',
+        [like, limit, offset]);
+      return res.status(200).json({
+        Keyword: keyword, StartIndex: offset, MaxRows: limit, TotalResults: total,
+        UserSearchResults: rows.map(r => ({
+          UserId: Number(r.id), Name: r.username, DisplayName: r.username,
+          Blurb: '', PreviousUserNamesRaw: '', PreviousUserNames: '',
+          IsOnline: false, LastLocation: '', LastSeenDate: null,
+          UserProfilePageUrl: `/users/${Number(r.id)}/profile`,
+          PrimaryGroup: '', PrimaryGroupUrl: '',
+        })),
+      });
+    }
+
     // страница игры: каталог говорит "это не обычный ассет" (код 11), фронтенд берёт данные из place details
     if (req.method === 'POST' && route === 'catalog/v1/catalog/items/details') {
       return res.status(406).json({ errors: [{ code: 11, message: 'Bad asset type' }] });
