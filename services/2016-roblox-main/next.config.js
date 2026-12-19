@@ -31,6 +31,15 @@ module.exports = {
       },
     ]
   },
+  async rewrites() {
+    return [
+      { source: '/Login/Negotiate.ashx', destination: '/api/login/negotiate' },
+      { source: '/Login', destination: '/api/login' },
+      { source: '/MobileAPI/CheckPackage', destination: '/api/mobileapi/checkpackage' },
+      { source: '/Game/PlaceLauncher.ashx', destination: '/api/game/placelauncher' },
+      { source: '/Game/Join.ashx', destination: '/api/game/join' },
+    ];
+  },
   webpack: (config, { buildId, dev, isServer, defaultLoaders, webpack }) => {
     return config
   },
