@@ -437,6 +437,22 @@ export default async function handler(req, res) {
       return res.status(200).json({});
     }
 
+    // скачать .rbxl игры (для браузерного клиента): публичные - всем, приватные - владельцу
+    const rbxlMatch = route.match(/^develop\/v1\/places\/(\d+)\/rbxl$/);
+    if (req.method === 'GET' && rbxlMatch) {
+      const { rows } = await pool.query(
+        `select e.rbxl_name, e.rbxl_data, u.is_public, u.creator_id
+         from public.universe u
+         join public.place_extra e on e.asset_id = u.root_asset_id
+         where u.root_asset_id = $1 and e.rbxl_data is not null`, [rbxlMatch[1]]);
+      const f = rows[0];
+      if (!f || !(f.is_public || Number(f.creator_id) === meId)) return notFound();
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('X-File-Name', encodeURIComponent(f.rbxl_name || 'place.rbxl'));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(f.rbxl_data);
+    }
+
     // загрузка иконки игры
     const iconMatch = route.match(/^develop\/v1\/places\/(\d+)\/icon$/);
     if (req.method === 'POST' && iconMatch) {
