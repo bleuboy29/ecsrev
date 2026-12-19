@@ -1,6 +1,12 @@
 import { Pool } from 'pg';
 import jwt from 'jsonwebtoken';
 
+export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
+
+const COOLDOWN_HOURS = 1;            // кулдаун между созданием игр
+const COOLDOWN_EXEMPT_IDS = [1];       // id без кулдауна, например [1]
+const MAX_RBXL_BYTES = 3 * 1024 * 1024;
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
@@ -19,6 +25,19 @@ async function findUser(id) {
     'select id, username from public."user" where id = $1', [id]);
   if (!rows[0]) return null;
   return { id: Number(rows[0].id), name: rows[0].username, displayName: rows[0].username };
+}
+
+async function ownedPlace(placeId, me) {
+  const { rows } = await pool.query(
+    `select a.id, a.name, a.description, a.creator_id, u.id as universe_id, u.is_public,
+            coalesce(p.max_player_count, 10) as max_players, e.rbxl_name
+     from public.asset a
+     join public.universe u on u.root_asset_id = a.id
+     left join public.asset_place p on p.asset_id = a.id
+     left join public.place_extra e on e.asset_id = a.id
+     where a.id = $1 and a.asset_type = 9`, [placeId]);
+  const r = rows[0];
+  return r && Number(r.creator_id) === me ? r : null;
 }
 
 const placeholder =
@@ -157,17 +176,19 @@ export default async function handler(req, res) {
     }
 
     // ===== игры =====
-    const gameSession = (route.startsWith('games/') || route.startsWith('develop/v1/universes')) ? getSession(req) : null;
+    const gameSession = getSession(req);
+    const meId = gameSession ? Number(gameSession.id) : null;
 
-    // список игр пользователя
+    // список игр пользователя (владельцу в Develop - все, остальным и в профиле - только публичные)
     const gamesList = route.match(/^games\/v2\/users\/(\d+)\/games$/);
     if (req.method === 'GET' && gamesList) {
+      const ownerView = meId === Number(gamesList[1]) && String(req.headers.referer || '').includes('/develop');
       const { rows } = await pool.query(
         `select u.id, u.root_asset_id, u.is_public, u.created_at, u.updated_at, a.name, a.description
          from public.universe u
          join public.asset a on a.id = u.root_asset_id
-         where u.creator_id = $1 and u.creator_type = 1
-         order by u.id desc`, [gamesList[1]]);
+         where u.creator_id = $1 and u.creator_type = 1 and ($2 or u.is_public = true)
+         order by u.id desc`, [gamesList[1], ownerView]);
       return res.status(200).json({
         previousPageCursor: null,
         nextPageCursor: null,
@@ -182,12 +203,97 @@ export default async function handler(req, res) {
       });
     }
 
-    // создать игру
+    // страница Games: сортировки
+    if (req.method === 'GET' && route === 'games/v1/games/sorts') {
+      return res.status(200).json({
+        sorts: [{ token: 'newest', name: 'newest', displayName: 'New Games', gameSortContent: 'Games' }],
+        timeOptionsMetadata: [],
+        gameFilterOptionsMetadata: [],
+      });
+    }
+
+    // страница Games: список публичных игр
+    if (req.method === 'GET' && route === 'games/v1/games/list') {
+      const limit = Math.min(Math.max(Number(req.query.maxRows) || 50, 1), 100);
+      const keyword = String(req.query.keyword || '').trim();
+      const { rows } = await pool.query(
+        `select u.id as uid, a.id as pid, a.name, a.creator_id, us.username
+         from public.universe u
+         join public.asset a on a.id = u.root_asset_id
+         join public."user" us on us.id = u.creator_id
+         where u.is_public = true and ($1 = '' or a.name ilike '%' || $1 || '%')
+         order by u.id desc limit $2`, [keyword, limit]);
+      return res.status(200).json({
+        games: rows.map(g => ({
+          universeId: Number(g.uid), placeId: Number(g.pid), name: g.name,
+          playerCount: 0, totalUpVotes: 0, totalDownVotes: 0,
+          creatorId: Number(g.creator_id), creatorType: 'User', creatorName: g.username,
+        })),
+        suggestedKeyword: null, correctedKeyword: null, filteredKeyword: null,
+        hasMoreRows: false, nextPageExists: false, feedbackContext: null,
+      });
+    }
+
+    // детали плейса (для Configure Place)
+    if (req.method === 'GET' && route === 'games/v1/games/multiget-place-details') {
+      const ids = String(req.query.placeIds || '').split(',').map(Number).filter(Number.isFinite);
+      const { rows } = await pool.query(
+        `select a.id, a.name, a.description, a.creator_id, u.id as universe_id, u.is_public,
+                coalesce(p.max_player_count, 10) as max_players, e.rbxl_name
+         from public.asset a
+         join public.universe u on u.root_asset_id = a.id
+         left join public.asset_place p on p.asset_id = a.id
+         left join public.place_extra e on e.asset_id = a.id
+         where a.id = any($1::bigint[]) and a.asset_type = 9`, [ids]);
+      return res.status(200).json(rows
+        .filter(r => r.is_public || Number(r.creator_id) === meId)
+        .map(r => ({
+          placeId: Number(r.id), universeId: Number(r.universe_id),
+          name: r.name, description: r.description || '', genre: 'All',
+          maxPlayerCount: r.max_players, isPublic: r.is_public, rbxlName: r.rbxl_name || null,
+          builder: '', builderId: Number(r.creator_id),
+        })));
+    }
+
+    // иконки игр и картинки ассетов
+    if (req.method === 'GET' && route === 'thumbnails/v1/games/icons') {
+      const ids = String(req.query.universeIds || '').split(',').map(Number).filter(Number.isFinite);
+      const { rows } = await pool.query(
+        `select u.id, e.icon from public.universe u
+         left join public.place_extra e on e.asset_id = u.root_asset_id
+         where u.id = any($1::bigint[])`, [ids]);
+      const map = Object.fromEntries(rows.map(r => [Number(r.id), r.icon]));
+      return res.status(200).json({
+        data: ids.map(id => ({ targetId: id, state: 'Completed', imageUrl: map[id] || placeholder })),
+      });
+    }
+    if (req.method === 'GET' && route === 'thumbnails/v1/assets') {
+      const ids = String(req.query.assetIds || '').split(',').map(Number).filter(Number.isFinite);
+      const { rows } = await pool.query(
+        'select asset_id, icon from public.place_extra where asset_id = any($1::bigint[])', [ids]);
+      const map = Object.fromEntries(rows.map(r => [Number(r.asset_id), r.icon]));
+      return res.status(200).json({
+        data: ids.map(id => ({ targetId: id, state: 'Completed', imageUrl: map[id] || placeholder })),
+      });
+    }
+
+    // создать игру (кулдаун 23 часа)
     if (req.method === 'POST' && route === 'develop/v1/universes/create') {
       if (!gameSession) return unauthorized();
-      const me = Number(gameSession.id);
+      const me = meId;
       const name = String((req.body && req.body.name) || '').trim().slice(0, 50);
       if (!name) return res.status(400).json({ errors: [{ code: 1, message: 'Name is required' }] });
+
+      if (!COOLDOWN_EXEMPT_IDS.includes(me)) {
+        const age = (await pool.query(
+          `select extract(epoch from (now() - max(created_at)))::int as age
+           from public.universe where creator_id = $1 and creator_type = 1`, [me])).rows[0].age;
+        if (age !== null && age < COOLDOWN_HOURS * 3600) {
+          const left = COOLDOWN_HOURS * 3600 - age;
+          return res.status(429).json({ errors: [{ code: 429,
+            message: `You can create a new game in ${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m` }] });
+        }
+      }
 
       const client = await pool.connect();
       try {
@@ -210,11 +316,11 @@ export default async function handler(req, res) {
       }
     }
 
-    // настройки игры: получить / сохранить
+    // настройки игры: получить / сохранить (имя, описание, public, игроки)
     const uniMatch = route.match(/^develop\/v1\/universes\/(\d+)$/);
     if (uniMatch && (req.method === 'GET' || req.method === 'PATCH')) {
       if (!gameSession) return unauthorized();
-      const me = Number(gameSession.id);
+      const me = meId;
       const uid = uniMatch[1];
       const u = (await pool.query(
         `select u.id, u.root_asset_id, u.is_public, u.creator_id, a.name, a.description,
@@ -241,6 +347,64 @@ export default async function handler(req, res) {
         name: u.name, description: u.description || '',
         isPublic: u.is_public, maxPlayers: u.max_players,
       });
+    }
+
+    // максимум игроков (вкладка Access)
+    const maxMatch = route.match(/^develop\/v1\/universes\/(\d+)\/max-player-count$/);
+    if (req.method === 'PATCH' && maxMatch) {
+      if (!gameSession) return unauthorized();
+      const u = (await pool.query('select root_asset_id, creator_id from public.universe where id = $1', [maxMatch[1]])).rows[0];
+      if (!u || Number(u.creator_id) !== meId) return notFound();
+      const maxPlayers = Math.min(Math.max(Number(req.body && req.body.maxPlayers) || 10, 1), 100);
+      await pool.query('update public.asset_place set max_player_count=$1 where asset_id=$2', [maxPlayers, u.root_asset_id]);
+      return res.status(200).json({});
+    }
+
+    // имя и описание (вкладка Basic Settings)
+    const assetMatch = route.match(/^develop\/v1\/assets\/(\d+)$/);
+    if (req.method === 'PATCH' && assetMatch) {
+      if (!gameSession) return unauthorized();
+      const p = await ownedPlace(assetMatch[1], meId);
+      if (!p) return notFound();
+      const b = req.body || {};
+      const name = String(b.name ?? p.name).trim().slice(0, 50) || p.name;
+      const description = String(b.description ?? p.description ?? '').slice(0, 4096);
+      await pool.query('update public.asset set name=$1, description=$2, updated_at=now() where id=$3', [name, description, p.id]);
+      return res.status(200).json({});
+    }
+
+    // загрузка иконки игры
+    const iconMatch = route.match(/^develop\/v1\/places\/(\d+)\/icon$/);
+    if (req.method === 'POST' && iconMatch) {
+      if (!gameSession) return unauthorized();
+      const p = await ownedPlace(iconMatch[1], meId);
+      if (!p) return notFound();
+      const image = String((req.body && req.body.image) || '');
+      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 600000)
+        return res.status(400).json({ errors: [{ code: 2, message: 'Invalid or too large image' }] });
+      await pool.query(
+        `insert into public.place_extra (asset_id, icon) values ($1, $2)
+         on conflict (asset_id) do update set icon = excluded.icon`, [p.id, image]);
+      return res.status(200).json({});
+    }
+
+    // загрузка .rbxl файла
+    const fileMatch = route.match(/^develop\/v1\/places\/(\d+)\/upload$/);
+    if (req.method === 'POST' && fileMatch) {
+      if (!gameSession) return unauthorized();
+      const p = await ownedPlace(fileMatch[1], meId);
+      if (!p) return notFound();
+      const fileName = String((req.body && req.body.fileName) || '').slice(0, 200);
+      if (!/\.(rbxl|rbxlx)$/i.test(fileName))
+        return res.status(400).json({ errors: [{ code: 3, message: 'Only .rbxl or .rbxlx files are allowed' }] });
+      const buf = Buffer.from(String((req.body && req.body.data) || ''), 'base64');
+      if (buf.length === 0 || buf.length > MAX_RBXL_BYTES)
+        return res.status(400).json({ errors: [{ code: 4, message: 'File is empty or larger than 3 MB' }] });
+      await pool.query(
+        `insert into public.place_extra (asset_id, rbxl_name, rbxl_data, rbxl_updated_at) values ($1, $2, $3, now())
+         on conflict (asset_id) do update set rbxl_name = excluded.rbxl_name, rbxl_data = excluded.rbxl_data, rbxl_updated_at = now()`,
+        [p.id, fileName, buf]);
+      return res.status(200).json({});
     }
 
     // заглушки
