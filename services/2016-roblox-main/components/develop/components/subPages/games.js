@@ -33,9 +33,21 @@ const GamesSubPage = props => {
     }
   }, [auth.userId, props.groupId]);
 
+  const createGame = async () => {
+    const name = window.prompt('Game name:', 'My Game');
+    if (!name) return;
+    try {
+      await request('POST', getFullUrl('develop', '/v1/universes/create'), { name });
+      setGames(null);
+      setGames(await getUserGames({ userId: auth.userId, cursor: '' }));
+    } catch (e) {
+      alert('Could not create game: ' + e.message);
+    }
+  };
+
   return <div className='row'>
     <div className='col-12'>
-      <ActionButton className={buttonStyles.buyButton + ' w-auto ms-0'} label='Create New Game'/>
+      <ActionButton className={buttonStyles.buyButton + ' w-auto ms-0'} label='Create New Game' onClick={createGame}/>
       <h2 className='mt-2'>Games</h2>
       {
         games ? (games.data.length === 0 ? <p className='mt-4'>You haven't created any games.</p> : <AssetList assets={games.data.map(v => {
