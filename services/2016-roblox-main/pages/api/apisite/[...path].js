@@ -42,6 +42,10 @@ const stubs = [
     bodyColors: { headColorId: 1001, torsoColorId: 1001, rightArmColorId: 1001, leftArmColorId: 1001, rightLegColorId: 1001, leftLegColorId: 1001 },
     assets: [], defaultShirtApplied: true, defaultPantsApplied: true, emotes: []
   }],
+
+  // новые заглушки
+  [/^groups\/v1\/users\/\d+\/groups\/roles$/, { data: [] }],
+  [/^chat\/v2\/get-user-conversations$/, []],
 ];
 
 export default async function handler(req, res) {
@@ -150,6 +154,93 @@ export default async function handler(req, res) {
           [value, ids, me]);
         return res.status(200).json({});
       }
+    }
+
+    // ===== игры =====
+    const gameSession = (route.startsWith('games/') || route.startsWith('develop/v1/universes')) ? getSession(req) : null;
+
+    // список игр пользователя
+    const gamesList = route.match(/^games\/v2\/users\/(\d+)\/games$/);
+    if (req.method === 'GET' && gamesList) {
+      const { rows } = await pool.query(
+        `select u.id, u.root_asset_id, u.is_public, u.created_at, u.updated_at, a.name, a.description
+         from public.universe u
+         join public.asset a on a.id = u.root_asset_id
+         where u.creator_id = $1 and u.creator_type = 1
+         order by u.id desc`, [gamesList[1]]);
+      return res.status(200).json({
+        previousPageCursor: null,
+        nextPageCursor: null,
+        data: rows.map(g => ({
+          id: Number(g.id),
+          name: g.name,
+          description: g.description,
+          rootPlace: { id: Number(g.root_asset_id), type: 'Place' },
+          created: g.created_at,
+          updated: g.updated_at,
+        })),
+      });
+    }
+
+    // создать игру
+    if (req.method === 'POST' && route === 'develop/v1/universes/create') {
+      if (!gameSession) return unauthorized();
+      const me = Number(gameSession.id);
+      const name = String((req.body && req.body.name) || '').trim().slice(0, 50);
+      if (!name) return res.status(400).json({ errors: [{ code: 1, message: 'Name is required' }] });
+
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        const asset = (await client.query(
+          `insert into public.asset (name, description, asset_type, asset_genre, creator_type, creator_id, moderation_status)
+           values ($1, '', 9, 1, 1, $2, 1) returning id`, [name, me])).rows[0];
+        await client.query('insert into public.asset_place (asset_id) values ($1)', [asset.id]);
+        const uni = (await client.query(
+          `insert into public.universe (root_asset_id, is_public, creator_id, creator_type)
+           values ($1, false, $2, 1) returning id`, [asset.id, me])).rows[0];
+        await client.query('insert into public.universe_asset (universe_id, asset_id) values ($1, $2)', [uni.id, asset.id]);
+        await client.query('commit');
+        return res.status(200).json({ universeId: Number(uni.id), rootPlaceId: Number(asset.id) });
+      } catch (e) {
+        await client.query('rollback');
+        throw e;
+      } finally {
+        client.release();
+      }
+    }
+
+    // настройки игры: получить / сохранить
+    const uniMatch = route.match(/^develop\/v1\/universes\/(\d+)$/);
+    if (uniMatch && (req.method === 'GET' || req.method === 'PATCH')) {
+      if (!gameSession) return unauthorized();
+      const me = Number(gameSession.id);
+      const uid = uniMatch[1];
+      const u = (await pool.query(
+        `select u.id, u.root_asset_id, u.is_public, u.creator_id, a.name, a.description,
+                coalesce(p.max_player_count, 10) as max_players
+         from public.universe u
+         join public.asset a on a.id = u.root_asset_id
+         left join public.asset_place p on p.asset_id = u.root_asset_id
+         where u.id = $1`, [uid])).rows[0];
+      if (!u || Number(u.creator_id) !== me) return notFound();
+
+      if (req.method === 'PATCH') {
+        const b = req.body || {};
+        const name = String(b.name ?? u.name).trim().slice(0, 50) || u.name;
+        const description = String(b.description ?? u.description ?? '').slice(0, 4096);
+        const isPublic = typeof b.isPublic === 'boolean' ? b.isPublic : u.is_public;
+        const maxPlayers = Math.min(Math.max(Number(b.maxPlayers) || u.max_players, 1), 100);
+        await pool.query('update public.asset set name=$1, description=$2, updated_at=now() where id=$3', [name, description, u.root_asset_id]);
+        await pool.query('update public.universe set is_public=$1, updated_at=now() where id=$2', [isPublic, uid]);
+        await pool.query('update public.asset_place set max_player_count=$1 where asset_id=$2', [maxPlayers, u.root_asset_id]);
+        return res.status(200).json({});
+      }
+      return res.status(200).json({
+        id: Number(u.id), rootPlaceId: Number(u.root_asset_id),
+        name: u.name, description: u.description || '',
+        isPublic: u.is_public, maxPlayers: u.max_players,
+      });
     }
 
     // заглушки
