@@ -1,114 +1,328 @@
-// положить в: services/2016-roblox-main/pages/admin.js
+// services/2016-roblox-main/pages/admin.js  (заменить)
 import React, { useEffect, useState } from 'react';
 
-const blue = '#3b87d0';
-const box = { border: '1px solid #ddd', borderRadius: 4, padding: '7px 10px', background: 'white' };
-const button = { ...box, background: blue, borderColor: blue, color: 'white', cursor: 'pointer', fontWeight: 600 };
-const cell = { padding: '12px', textAlign: 'left' };
-const tag = color => ({ background: color, color: 'white', borderRadius: 4, padding: '2px 7px', fontSize: 11, marginLeft: 6 });
-const date = d => (d ? new Date(d).toLocaleDateString() : '-');
+const css = `
+.adm{position:fixed;inset:0;z-index:100000;overflow:auto;background:#eaeef2;color:#212529;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.adm a{color:#2a5f93;text-decoration:underline!important;cursor:pointer}
+.adm *{box-sizing:border-box}
+.adm-top{display:flex;overflow-x:auto;background:#fff;border-bottom:3px solid #2f6da4;padding-top:6px}
+.adm-top button{flex:none;border:0;background:none;padding:14px 22px;font:inherit;color:#2a5f93;cursor:pointer;border-radius:4px 4px 0 0}
+.adm-top button.on{background:#2f6da4;color:#fff;font-weight:600}
+.adm-who{background:#fff;padding:12px 18px;color:#6c757d;border-bottom:1px solid #d9dde2}
+.adm-main{padding:18px;max-width:1100px;margin:0 auto}
+.adm h1{font-size:28px;margin:6px 0 18px}
+.adm-card{background:#fff;border:1px solid #d9dde2;border-radius:4px;margin-bottom:20px;overflow:hidden}
+.adm-card>h2{margin:0;background:#2f6da4;color:#fff;font-size:22px;font-weight:400;padding:16px 20px}
+.adm-body{padding:18px 20px;overflow-x:auto}
+.adm input,.adm select,.adm textarea{width:100%;font:inherit;padding:9px 12px;border:1px solid #cbd1d8;border-radius:4px;background:#fff;margin:4px 0 12px}
+.adm label{color:#6c757d;display:block}
+.adm .btn{font:inherit;padding:9px 18px;border-radius:4px;border:1px solid #2f6da4;background:#2f6da4;color:#fff;cursor:pointer}
+.adm .btn:disabled{opacity:.5;cursor:default}
+.adm .btn.red{background:#c0392b;border-color:#c0392b}
+.adm .btn.light{background:#fff;color:#2a5f93}
+.adm table{width:100%;border-collapse:collapse}
+.adm th{text-align:left;color:#6c757d;font-weight:600;padding:10px;border-bottom:2px solid #d9dde2;white-space:nowrap}
+.adm td{padding:10px;border-bottom:1px solid #eceff2;white-space:nowrap}
+.adm .tag{display:inline-block;border-radius:5px;padding:2px 10px;font-size:14px;background:#9c7a1b;color:#fff}
+.adm .tag.green{background:#2e7d4f}.adm .tag.red{background:#c0392b}.adm .tag.grey{background:#6c757d}
+.adm .muted{color:#6c757d}
+.adm .row{display:flex;gap:12px;flex-wrap:wrap}.adm .row>*{flex:1;min-width:140px}
+.adm .seg{display:flex;border:1px solid #cbd1d8;border-radius:4px;overflow:hidden;margin:6px 0 12px}
+.adm .seg button{flex:1;border:0;padding:10px;background:#fff;font:inherit;cursor:pointer;color:#6c757d}
+.adm .seg button.on{background:#6c757d;color:#fff}
+.adm .grid{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+.adm .grid2{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;align-items:start}
+@media(max-width:800px){.adm .grid,.adm .grid2{grid-template-columns:1fr}}
+.adm .avatar{width:100%;aspect-ratio:1;background:#eaeef2;border-radius:4px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.adm .avatar i{width:55%;aspect-ratio:1;border-radius:50%;background:#bbb}
+.adm .banner{background:#4a86bd;color:#fff;font-size:20px;padding:12px 20px;margin:-18px -20px 16px}
+.adm .kv td:first-child{color:#6c757d;width:42%}
+.adm .cl .adm-card{border:1px solid #bcc3cc;border-radius:3px;font-size:13px}
+.adm .cl .adm-card>h2{background:#fff;color:#444;font-size:12px;font-weight:400;padding:4px 10px;border-bottom:1px solid #e1e5ea}
+.adm .cl .adm-body{padding:8px 10px}
+.adm .cl .sum{background:#afc3de;margin:-8px -10px;padding:8px 10px}
+.adm .cl th{background:#4a86d0;color:#fff;font-size:12px;padding:5px 8px}
+.adm .cl td{padding:5px 8px;font-size:13px}
+.adm .cl .btn{padding:4px 10px;font-size:12px}
+.adm .cl input,.adm .cl select,.adm .cl textarea{padding:4px 8px;font-size:13px}
+.adm pre{margin:0;font:16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
+`;
+const TABS = [['users', 'Users'], ['codes', 'Codes'], ['reports', 'Reports'], ['catalog', 'Catalog'], ['games', 'Games'], ['system', 'System'], ['security', 'Security']];
+const fmt = d => (d ? new Date(d).toLocaleDateString() : '-');
+const num = n => Number(n).toLocaleString();
 
-export default function Admin() {
-  const [filter, setFilter] = useState({ sort: 'ASC', column: 'id', limit: '25', search: '' });
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const [page, setPage] = useState('find');
-  const [selected, setSelected] = useState(null);
+async function call(body) {
+  const r = await fetch('/api/panel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { alert(d.error || 'Error'); return false; }
+  return true;
+}
+const Card = ({ title, children }) => <div className='adm-card'><h2>{title}</h2><div className='adm-body'>{children}</div></div>;
+
+function Users({ data, reload, filter, setFilter }) {
+  const [sel, setSel] = useState(null);
+  const [nu, setNu] = useState({ username: '', password: '' });
+  const set = k => e => setFilter({ ...filter, [k]: e.target.value });
+  if (sel) return <Manage id={sel} onBack={next => { setSel(next || null); if (!next) reload(); }} />;
+  return <>
+    <h1>Players</h1>
+    <Card title='Find user'>
+      <div className='row'>
+        <div><label>Search</label><input placeholder='Name or ID' value={filter.search} onChange={set('search')} /></div>
+        <div><label>Sort</label><select value={filter.sort} onChange={set('sort')}><option>ASC</option><option>DESC</option></select></div>
+        <div><label>Sort column</label><select value={filter.column} onChange={set('column')}>{['id', 'username', 'created_at', 'robux', 'tickets'].map(c => <option key={c}>{c}</option>)}</select></div>
+        <div><label>Limit</label><select value={filter.limit} onChange={set('limit')}><option>25</option><option>50</option><option>100</option></select></div>
+      </div>
+      <button className='btn' onClick={reload}>Search</button>
+    </Card>
+    <Card title='Players'>
+      <table><thead><tr>{['#', 'Name', 'Created', 'Last Online', 'Status', 'RBX', 'TIX', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+        <tbody>{data.users.map(x => <tr key={x.id}>
+          <td>{x.id}</td><td><a href={`/users/${x.id}/profile`}>{x.username}</a>{x.username === 'Syntax' && <> <span className='tag red'>Creator</span></>}</td>
+          <td>{fmt(x.created_at)}</td><td>{fmt(x.last_online)}</td>
+          <td><span className={'tag ' + (x.banned ? 'red' : 'green')}>{x.banned ? 'Banned' : 'OK'}</span></td>
+          <td>R${num(x.robux)}</td><td>T${num(x.tickets)}</td>
+          <td><button className='btn light' onClick={() => setSel(x.id)}>Manage</button></td></tr>)}</tbody></table>
+    </Card>
+    <Card title='Create user'>
+      <label>Username</label><input value={nu.username} onChange={e => setNu({ ...nu, username: e.target.value })} />
+      <label>Password</label><input type='password' value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} />
+      <button className='btn' onClick={async () => { if (await call({ action: 'create_user', ...nu })) { setNu({ username: '', password: '' }); reload(); } }}>Create</button>
+    </Card>
+  </>;
+}
+
+
+function Manage({ id, onBack }) {
+  const [d, setD] = useState(null);
+  const [view, setView] = useState('summary');
+  const [edit, setEdit] = useState({ username: '', description: '', password: '' });
+  const [note, setNote] = useState('');
   const [amount, setAmount] = useState('100');
-  const [newUser, setNewUser] = useState({ username: '', value: '' });
+  const [days, setDays] = useState('0');
+  const [reason, setReason] = useState('');
 
   async function load() {
-    const r = await fetch('/api/panel?' + new URLSearchParams(filter));
-    const d = await r.json();
-    if (!r.ok) return setError(d.error);
-    setError('');
-    setData(d);
+    const r = await fetch('/api/panel?tab=user&id=' + id);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(j.error || 'Error'); onBack(); return; }
+    setD(j);
+    setEdit({ username: j.user.username, description: j.user.description || '', password: '' });
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [id]);
+  if (!d) return <p className='muted'>Loading...</p>;
 
-  async function act(body) {
-    const r = await fetch('/api/panel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const d = await r.json();
-    if (!r.ok) return alert(d.error);
-    alert('Done');
-    load();
-  }
+  const u = d.user;
+  const act = async body => { if (await call({ ...body, id })) load(); };
+  const ago = x => { const n = Math.floor((Date.now() - new Date(x)) / 86400000); return n < 1 ? 'today' : n + ' days ago'; };
+  const owner = Number(u.id) === 1;
 
-  const screen = { position: 'fixed', inset: 0, zIndex: 100000, background: '#f3f4f6', overflow: 'auto', color: '#333' };
-  if (!data) return <div style={{ ...screen, padding: 40 }}>{error || 'Loading...'}</div>;
+  const Summary = <Card title='User Summary'>
+    {owner && <div className='banner'>This user is staff and cannot be moderated.</div>}
+    <p>Joined {ago(u.created_at)} ({new Date(u.created_at).toLocaleString()})<br />Last online: {u.last_online ? new Date(u.last_online).toLocaleString() : 'never'}</p>
+    <p><span className='tag green'>{num(u.robux)} Robux</span> <span className='tag'>{num(u.tickets)} Tix</span></p>
+    <table className='kv'><tbody>
+      <tr><td>User ID</td><td>{u.id}</td></tr>
+      <tr><td>Status</td><td><span className={'tag ' + (u.banned ? 'red' : 'green')}>{u.banned ? 'Banned' : 'Account OK'}</span>{u.banned && u.ban_until && <> until {fmt(u.ban_until)}</>}</td></tr>
+      <tr><td>Created</td><td>{fmt(u.created_at)}</td></tr>
+    </tbody></table>
+  </Card>;
 
-  const set = key => e => setFilter({ ...filter, [key]: e.target.value });
-  const user = data.users.find(u => u.id === selected);
-  const link = (id, text) => <p style={{ color: blue, cursor: 'pointer', fontWeight: page === id ? 700 : 400 }}
-    onClick={() => setPage(id)}>{text}</p>;
+  const Security = <Card title='IP data'>
+    <table className='kv'><tbody>
+      <tr><td>Registration IP</td><td><code>{u.reg_ip_hash || '-'}</code></td></tr>
+      <tr><td>Last IP</td><td><code>{u.last_ip_hash || '-'}</code></td></tr>
+      <tr><td>IP status</td><td><span className={d.ipBanned ? 'tag red' : 'muted'}>{d.ipBanned ? 'Banned' : 'Clear'}</span></td></tr>
+      <tr><td>Same IP accounts</td><td>{d.alts.length ? d.alts.map(a => <span key={a.id}><a onClick={() => { window.scrollTo(0, 0); onBack(a.id); }}>{a.username}</a>{' '}</span>) : <span className='muted'>None</span>}</td></tr>
+    </tbody></table>
+    <p className='muted'>IPs are stored only as short hashes: they can be compared, not read back.</p>
+    <button className='btn red' disabled={owner || !(u.last_ip_hash || u.reg_ip_hash)} onClick={() => act({ action: d.ipBanned ? 'unban_ip' : 'ban_ip' })}>{d.ipBanned ? 'Unban IP' : 'Ban IP'}</button>
+  </Card>;
 
-  return <div style={screen}>
-    <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '8px 20px', background: '#eee', flexWrap: 'wrap' }}>
-      <b>Customer Service &amp; Moderation</b>
-      <input style={box} placeholder='User name or ID' value={filter.search} onChange={set('search')} />
-      <button style={button} onClick={() => { setPage('find'); load(); }}>Find user</button>
-      <span style={{ marginLeft: 'auto' }}>Hi {data.me}<span style={tag('#7d55c7')}>Owner</span> | <a href='/home'>Back to site</a></span>
+  const Punish = <Card title='Punishments'>
+    {!d.punishments.length ? <p className='muted'>No punishments.</p> : <table><thead><tr>{['ID', 'Action', 'Moderator', 'Created', 'Reason'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{d.punishments.map(p => <tr key={p.id}><td>{p.id}</td><td>{p.action}</td><td>{p.moderator}</td><td>{fmt(p.created_at)}</td><td>{p.reason}</td></tr>)}</tbody></table>}
+  </Card>;
+
+  const Moderate = <Card title='Moderate'>
+    <div className='row'>
+      <div><label>Reason</label><input value={reason} onChange={e => setReason(e.target.value)} /></div>
+      <div><label>Ban length</label><select value={days} onChange={e => setDays(e.target.value)}>{[['0', 'Forever'], ['1', '1 day'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></div>
     </div>
-    <div style={{ display: 'flex', gap: 20, padding: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-      <div style={{ width: 180, background: 'white', border: '1px solid #ddd' }}>
-        <div style={{ background: blue, color: 'white', padding: 12, fontWeight: 700 }}>Customer Service</div>
-        <div style={{ padding: 12 }}>
-          <b>User Admin</b>
-          {link('find', 'Find user')}
-          {link('create', 'Create user')}
-        </div>
+    <div className='row' style={{ justifyContent: 'flex-start' }}>
+      <button className='btn light' disabled={owner || !u.banned} onClick={() => act({ action: 'unban', reason })}>Unban</button>
+      <button className='btn' disabled={owner} onClick={() => act({ action: 'warn', reason })}>Warn</button>
+      <button className='btn red' disabled={owner} onClick={() => window.confirm('Ban this user?') && act({ action: 'ban', days, reason })}>Ban</button>
+      <button className='btn light' disabled={owner} onClick={() => window.confirm('Reset username?') && act({ action: 'reset_username' })}>Reset user name</button>
+    </div>
+  </Card>;
+
+  const Update = <Card title='Update User'>
+    <label>User Name</label><input value={edit.username} onChange={e => setEdit({ ...edit, username: e.target.value })} />
+    <label>User Blurb</label><textarea rows='3' value={edit.description} onChange={e => setEdit({ ...edit, description: e.target.value })} />
+    <label>New password (leave empty to keep)</label><input type='password' value={edit.password} onChange={e => setEdit({ ...edit, password: e.target.value })} />
+    <button className='btn' onClick={() => act({ action: 'update_user', ...edit })}>Save</button>
+  </Card>;
+
+  const Badges = <Card title='Badges and settings'>
+    <table className='kv'><tbody><tr><td>Robux</td><td>{num(u.robux)}</td></tr><tr><td>Tickets</td><td>{num(u.tickets)}</td></tr></tbody></table>
+    <label>Amount (negative takes away)</label><input type='number' value={amount} onChange={e => setAmount(e.target.value)} />
+    <div className='row' style={{ justifyContent: 'flex-start' }}>
+      <button className='btn' onClick={() => act({ action: 'robux', amount })}>Give Robux</button>
+      <button className='btn' onClick={() => act({ action: 'tickets', amount })}>Give Tickets</button>
+    </div>
+  </Card>;
+
+  const Notes = <Card title='User notes'>
+    <textarea rows='2' value={note} onChange={e => setNote(e.target.value)} placeholder='Add a note' />
+    <button className='btn' onClick={async () => { if (await call({ action: 'add_note', id, text: note })) { setNote(''); load(); } }}>+</button>
+    {d.notes.map(n => <p key={n.id}><b>{n.author}</b> <span className='muted'>{fmt(n.created_at)}</span> <a onClick={async () => { if (await call({ action: 'delete_note', noteId: n.id })) load(); }}>delete</a><br />{n.text}</p>)}
+  </Card>;
+
+  const Classic = <Card title='Account Summary'><div className='sum'><table className='kv'><tbody>
+    <tr><td>User Name:</td><td>{u.username}</td></tr><tr><td>User ID:</td><td>{u.id}</td></tr>
+    <tr><td>Moderation Status:</td><td>{u.banned ? <span style={{ color: '#c0392b' }}>Banned</span> : 'OK'}</td></tr>
+    <tr><td>Staff Role:</td><td>{owner ? 'Owner' : 'NO'}</td></tr>
+    <tr><td></td><td><a href={`/users/${u.id}/profile`}>User homepage</a></td></tr></tbody></table></div></Card>;
+
+  return <>
+    <p><a onClick={() => onBack()}>← Players</a></p>
+    <h1>{u.username} <span className='tag grey'>#{u.id}</span></h1>
+    <div className='seg' style={{ maxWidth: 320 }}>{[['summary', 'Summary'], ['classic', 'Classic']].map(([k, t]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{t}</button>)}</div>
+    {view === 'summary' ? <>
+      <div className='grid'>
+        <Card title={u.username}>
+          <div className='avatar'><i /></div>
+          <span className={'tag ' + (owner ? '' : 'grey')}>{owner ? 'Owner' : 'Player'}</span> <span className={'tag ' + (u.banned ? 'red' : 'green')}>{u.banned ? 'Banned' : 'Account OK'}</span>
+          <p><a href={`/users/${u.id}/profile`}>View Profile</a></p>
+        </Card>
+        <div>{Summary}{Security}</div>
       </div>
+      <div className='grid2'><div>{Moderate}{Punish}</div><div>{Update}{Badges}{Notes}</div></div>
+    </> : <div className='cl'>
+      <div className='grid2'>
+        <div>{Classic}{Punish}{Moderate}{Security}</div>
+        <div>{Notes}{Update}{Badges}</div>
+      </div>
+    </div>}
+  </>;
+}
 
-      {page === 'create' ? <div>
-        <h3>Create user</h3>
-        <p><input style={box} placeholder='Username' value={newUser.username} onChange={e => setNewUser({ ...newUser, username: e.target.value })} /></p>
-        <p><input style={box} type='password' placeholder='Password' value={newUser.value} onChange={e => setNewUser({ ...newUser, value: e.target.value })} /></p>
-        <button style={button} onClick={() => act({ action: 'create', ...newUser })}>Create</button>
-      </div> : <div style={{ flex: 1, minWidth: 300, overflowX: 'auto' }}>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-          <h3 style={{ margin: 0 }}>Players</h3>
-          <select style={box} value={filter.sort} onChange={set('sort')}><option>ASC</option><option>DESC</option></select>
-          <select style={box} value={filter.column} onChange={set('column')}>
-            {['id', 'username', 'created_at', 'robux', 'tickets'].map(c => <option key={c}>{c}</option>)}
-          </select>
-          <select style={box} value={filter.limit} onChange={set('limit')}><option>25</option><option>50</option><option>100</option></select>
-          <button style={button} onClick={load}>Search</button>
-        </div>
+function Reports({ data, reload }) {
+  const [open, setOpen] = useState(null);
+  const [pun, setPun] = useState('none');
+  const r = data.reports.find(x => x.id === open);
+  if (r) return <>
+    <p><a onClick={() => setOpen(null)}>← Reports</a></p>
+    <h1>Report #{r.id} <span className={'tag ' + (r.status === 'Open' ? '' : 'grey')}>{r.status}</span></h1>
+    <Card title={r.kind + (r.accused_name ? ' by ' + r.accused_name : '')}><pre>{r.content || '(empty)'}</pre></Card>
+    <Card title='Details'>
+      <p><b>Reason:</b> {r.reason}</p><p><b>Reporter says:</b> {r.says || '-'}</p>
+      <p className='muted'>Reported {fmt(r.created_at)} by {r.reporter_name || 'unknown'}</p>
+    </Card>
+    <Card title='Accused'><p><a href={`/users/${r.accused_id}/profile`}>{r.accused_name || 'unknown'}</a> #{r.accused_id} · {r.accused_open} open report(s)</p></Card>
+    {r.status === 'Open' && <Card title='Decision'>
+      <label>Punishment</label>
+      <div className='seg'>{[['none', 'None'], ['warn', 'Warn'], ['ban', 'Ban']].map(([k, t]) => <button key={k} className={pun === k ? 'on' : ''} onClick={() => setPun(k)}>{t}</button>)}</div>
+      <div className='row' style={{ justifyContent: 'flex-start' }}>
+        <button className='btn' onClick={async () => { if (await call({ action: 'decide_report', id: r.id, punishment: pun })) { setOpen(null); reload(); } }}>Apply</button>
+        <button className='btn light' onClick={async () => { if (await call({ action: 'dismiss_report', id: r.id })) { setOpen(null); reload(); } }}>Nothing wrong</button>
+      </div>
+    </Card>}
+  </>;
+  return <>
+    <h1>Reports</h1>
+    <Card title='Queue'>
+      {!data.reports.length ? <p className='muted'>No reports.</p> : <table><thead><tr>{['#', 'Type', 'Accused', 'Reason', 'Date', 'Status'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{data.reports.map(x => <tr key={x.id}><td><a onClick={() => setOpen(x.id)}>#{x.id}</a></td><td>{x.kind}</td><td>{x.accused_name || '-'}</td><td>{x.reason}</td><td>{fmt(x.created_at)}</td>
+          <td><span className={'tag ' + (x.status === 'Open' ? '' : 'grey')}>{x.status}</span></td></tr>)}</tbody></table>}
+    </Card>
+  </>;
+}
 
-        {user && <div style={{ ...box, marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <b>{user.username}</b>
-          <input style={box} type='number' value={amount} onChange={e => setAmount(e.target.value)} />
-          <button style={button} onClick={() => act({ action: 'robux', id: user.id, value: amount })}>Add RBX</button>
-          <button style={button} onClick={() => act({ action: 'tickets', id: user.id, value: amount })}>Add TIX</button>
-          <button style={{ ...button, background: '#e5503c', borderColor: '#e5503c' }}
-            onClick={() => window.confirm('Are you sure?') && act({ action: user.banned ? 'unban' : 'ban', id: user.id })}>
-            {user.banned ? 'Unban' : 'Ban'}
-          </button>
-          <small>A negative number takes currency away.</small>
-        </div>}
+function Codes({ data, reload }) {
+  const [f, setF] = useState({ code: '', robux: '100', uses: '1' });
+  return <>
+    <h1>Promo codes</h1>
+    <Card title='Create code'>
+      <div className='row'>
+        <div><label>Code</label><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} /></div>
+        <div><label>Robux</label><input type='number' value={f.robux} onChange={e => setF({ ...f, robux: e.target.value })} /></div>
+        <div><label>Uses</label><input type='number' value={f.uses} onChange={e => setF({ ...f, uses: e.target.value })} /></div>
+      </div>
+      <button className='btn' onClick={async () => { if (await call({ action: 'create_code', ...f })) reload(); }}>Create</button>
+      <p className='muted'>Codes are stored; redeeming them on the site is not built yet.</p>
+    </Card>
+    <Card title='Codes'>
+      {!data.codes.length ? <p className='muted'>No codes.</p> : <table><thead><tr>{['Code', 'Robux', 'Uses left', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+        <tbody>{data.codes.map(c => <tr key={c.code}><td>{c.code}</td><td>R${num(c.robux)}</td><td>{c.uses_left}</td>
+          <td><button className='btn light' onClick={async () => { if (await call({ action: 'delete_code', code: c.code })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
+    </Card>
+  </>;
+}
 
-        <table style={{ width: '100%', background: 'white', borderCollapse: 'collapse' }}>
-          <thead style={{ background: blue, color: 'white' }}>
-            <tr>{['#', 'Name', 'Created', 'Last Online', 'Status', 'RBX', 'TIX', ''].map((h, i) => <th key={i} style={cell}>{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {data.users.map(u => <tr key={u.id} style={{ borderBottom: '1px solid #eee' }}>
-              <td style={cell}>{u.id}</td>
-              <td style={cell}><a href={`/users/${u.id}/profile`}>{u.username}</a>{u.username === 'Syntax' && <span style={tag('#e5503c')}>Creator</span>}</td>
-              <td style={cell}>{date(u.created_at)}</td>
-              <td style={cell}>{date(u.last_online)}</td>
-              <td style={cell}><span style={tag(u.banned ? '#e5503c' : '#5cb85c')}>{u.banned ? 'BANNED' : 'OK'}</span></td>
-              <td style={cell}>R$ {Number(u.robux).toLocaleString()}</td>
-              <td style={cell}>T$ {Number(u.tickets).toLocaleString()}</td>
-              <td style={cell}><button style={{ ...box, cursor: 'pointer' }} onClick={() => setSelected(u.id)}>Manage</button></td>
-            </tr>)}
-          </tbody>
-        </table>
-      </div>}
-    </div>
-  </div>
+function Catalog({ data, reload }) {
+  const [f, setF] = useState({ name: '', type: 'Hat', price: '0' });
+  return <>
+    <h1>Catalog</h1>
+    <Card title='Create item'>
+      <div className='row'>
+        <div><label>Name</label><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div>
+        <div><label>Type</label><select value={f.type} onChange={e => setF({ ...f, type: e.target.value })}>{['Hat', 'Shirt', 'Pants', 'Face', 'Gear'].map(t => <option key={t}>{t}</option>)}</select></div>
+        <div><label>Price (Robux)</label><input type='number' value={f.price} onChange={e => setF({ ...f, price: e.target.value })} /></div>
+      </div>
+      <button className='btn' onClick={async () => { if (await call({ action: 'create_item', ...f })) { setF({ ...f, name: '' }); reload(); } }}>Create item</button>
+    </Card>
+    <Card title='Items'>
+      {!data.items.length ? <p className='muted'>No items.</p> : <table><thead><tr>{['#', 'Name', 'Type', 'Price', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+        <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td>{i.name}</td><td>{i.type}</td><td>R${num(i.price)}</td>
+          <td><button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
+    </Card>
+  </>;
+}
+
+function System({ data }) {
+  const s = data.stats;
+  return <><h1>System</h1><Card title='Statistics'><table><tbody>
+    <tr><td>Users</td><td>{num(s.users)}</td></tr><tr><td>Banned users</td><td>{num(s.banned)}</td></tr>
+    <tr><td>Open reports</td><td>{num(s.reports)}</td></tr><tr><td>Robux in circulation</td><td>R${num(s.robux)}</td></tr></tbody></table></Card></>;
+}
+
+function Security({ data }) {
+  return <><h1>Security</h1><Card title='Admin log'>
+    {!data.log.length ? <p className='muted'>Nothing yet.</p> : <table><thead><tr>{['Time', 'Who', 'Action', 'Details'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{data.log.map(l => <tr key={l.id}><td>{new Date(l.created_at).toLocaleString()}</td><td>{l.actor}</td><td>{l.action}</td><td>{l.detail}</td></tr>)}</tbody></table>}
+  </Card></>;
+}
+
+export default function Admin() {
+  const [tab, setTab] = useState('users');
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState({ sort: 'ASC', column: 'id', limit: '25', search: '' });
+
+  async function load(t = tab) {
+    const r = await fetch('/api/panel?' + new URLSearchParams({ ...filter, tab: t }));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setError(d.error || 'Error'); return; }
+    setError(''); setData(d);
+  }
+  useEffect(() => { setData(null); load(tab); }, [tab]);
+
+  let body = <p className='muted'>Loading...</p>;
+  if (error) body = <p>{error}</p>;
+  else if (data) {
+    const p = { data, reload: () => load(tab) };
+    body = tab === 'users' ? <Users {...p} filter={filter} setFilter={setFilter} />
+      : tab === 'reports' ? <Reports {...p} /> : tab === 'codes' ? <Codes {...p} />
+      : tab === 'catalog' ? <Catalog {...p} /> : tab === 'system' ? <System {...p} />
+      : tab === 'security' ? <Security {...p} />
+      : <><h1>Games</h1><Card title='Games'><p className='muted'>Nothing here yet.</p></Card></>;
+  }
+  return <div className='adm'>
+    <style dangerouslySetInnerHTML={{ __html: css }} />
+    <div className='adm-top'>{TABS.map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
+    <div className='adm-who'>Logged in as {data ? data.me : '...'} (Owner) · <a href='/home'>Back to site</a></div>
+    <div className='adm-main'>{body}</div>
+  </div>;
 }
