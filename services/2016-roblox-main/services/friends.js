@@ -1,7 +1,19 @@
+// services/2016-roblox-main/services/friends.js  (заменить целиком)
 import request, { getFullUrl } from "../lib/request"
 
+const call = async (method, url, body) => {
+  const r = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Request failed ' + r.status);
+  return d;
+}
+
 export const getFriends = ({ userId }) => {
-  return request('GET', getFullUrl('friends', `/v1/users/${userId}/friends`)).then(d => d.data.data);
+  return call('GET', '/api/friends?op=friends&userId=' + encodeURIComponent(userId));
 }
 
 /**
@@ -9,7 +21,7 @@ export const getFriends = ({ userId }) => {
  * @returns {Promise<number>}
  */
 export const getFriendRequestCount = () => {
-  return request('GET', getFullUrl('friends', `/v1/user/friend-requests/count`)).then(d => d.data.count);
+  return call('GET', '/api/friends?op=count').then(d => d.count);
 }
 
 /**
@@ -36,27 +48,27 @@ export const getFollowings = ({ userId, cursor, limit, sort = 'Asc' }) => {
 
 /**@returns {Promise<string>} */
 export const getFriendStatus = ({ authenticatedUserId, userId }) => {
-  return request('GET', getFullUrl('friends', `/v1/users/${authenticatedUserId}/friends/statuses?userIds=${userId}`)).then(d => d.data.data[0].status);
+  return call('GET', '/api/friends?op=status&userId=' + encodeURIComponent(userId)).then(d => d.status);
 }
 
 export const getFriendRequests = ({cursor, limit}) => {
-  return request('GET', getFullUrl('friends', `/v1/my/friends/requests?limit=${limit}&cursor=${cursor}`)).then(d => d.data);
+  return call('GET', '/api/friends?op=requests');
 }
 
 export const unfriendUser = ({ userId }) => {
-  return request('POST', getFullUrl('friends', `/v1/users/${userId}/unfriend`));
+  return call('POST', '/api/friends?op=unfriend', { userId });
 }
 
 export const acceptFriendRequest = ({ userId }) => {
-  return request('POST', getFullUrl('friends', `/v1/users/${userId}/accept-friend-request`));
+  return call('POST', '/api/friends?op=accept', { userId });
 }
 
 export const declineFriendRequest = ({ userId }) => {
-  return request('POST', getFullUrl('friends', `/v1/users/${userId}/decline-friend-request`));
+  return call('POST', '/api/friends?op=decline', { userId });
 }
 
 export const sendFriendRequest = ({ userId }) => {
-  return request('POST', getFullUrl('friends', `/v1/users/${userId}/request-friendship`));
+  return call('POST', '/api/friends?op=request', { userId });
 }
 
 export const followUser = ({ userId }) => {
