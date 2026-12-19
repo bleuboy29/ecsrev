@@ -65,8 +65,15 @@ const useStyles = createUseStyles({
     lineHeight: '1.2',
     padding: '6px 28px',
     textDecoration: 'none',
+    borderRadius: '3px',
+    border: '1px solid #0092e6',
+    boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.1), 0 1px 1px rgba(0,0,0,0.15)',
     '&:hover': {
       background: '#25b0ff',
+    },
+    '&:active': {
+      background: '#0092e6',
+      boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.25)',
     },
   },
   card: {
