@@ -15,9 +15,19 @@ import RelationshipStatistics from "./relationshipStatistics";
 
 const useHeaderStyles = createUseStyles({
   iconWrapper: {
-    border: '1px solid #B8B8B8',
+    width: '150px',
+    height: '150px',
     margin: '0 auto',
-    maxWidth: '110px',
+    borderRadius: '50%',
+    overflow: 'hidden',
+    '& img': {
+      width: '100% !important',
+      height: '100% !important',
+      maxWidth: 'none !important',
+      margin: '0 !important',
+      objectFit: 'cover !important',
+      display: 'block !important',
+    },
   },
   username: {
     fontSize: '30px',
