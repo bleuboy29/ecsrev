@@ -32,8 +32,7 @@ export default async function handler(req, res) {
 
     res.setHeader('Set-Cookie', `.ROBLOSECURITY=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
 
-    // Формируем объект User (нужен APK 2015)
-    const userObj = {
+    const userInfo = {
       UserID: Number(user.id),
       Username: user.username,
       DisplayName: user.username,
@@ -53,10 +52,11 @@ export default async function handler(req, res) {
       IsAnyBuildersClubMember: false,
       ThumbnailUrl: '',
       IsPremium: false,
-      // вложенный объект User (на случай, если APK ждёт его)
-      User: userObj,
-      // дублируем в camelCase (иногда APK ждёт так)
-      user: userObj,
+      User: userInfo,
+      user: userInfo,
+      // вот главное поле — возможно, его ждёт APK:
+      UserInfo: userInfo,
+      userInfo: userInfo,
     });
   } catch (e) {
     console.error(e);
