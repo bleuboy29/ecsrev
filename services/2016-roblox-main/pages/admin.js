@@ -365,13 +365,13 @@ export default function Admin() {
     const r = await fetch('/api/panel?' + new URLSearchParams({ ...filter, tab: t }));
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setError(d.error || 'Error'); return; }
-    setError(''); setData(d);
+    setError(''); setData({ ...d, _tab: t });
   }
   useEffect(() => { setData(null); load(tab); }, [tab]);
 
   let body = <p className='muted'>Loading...</p>;
   if (error) body = <p>{error}</p>;
-  else if (data) {
+  else if (data && data._tab === tab) {
     const p = { data, reload: () => load(tab) };
     body = tab === 'users' ? <Users {...p} filter={filter} setFilter={setFilter} wide={wide} />
       : tab === 'create' ? <CreateUser reload={p.reload} />
