@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createUseStyles } from "react-jss";
 import { getFriends } from "../../services/friends";
+import { getMembershipType } from "../../services/users";
 import AuthenticationStore from "../../stores/authentication";
 import AdSkyscraper from "../ad/adSkyscraper"
 import useCardStyles from "../userProfile/styles/card";
@@ -126,11 +127,17 @@ const MyDashboard = props => {
   const auth = AuthenticationStore.useContainer();
   const { friends, setFriends } = DashboardStore.useContainer();
   const [avatarVisible, setAvatarVisible] = useState(false);
+  const [bcLevel, setBcLevel] = useState(0);
 
   useEffect(() => {
     const t = setTimeout(() => setAvatarVisible(true), 1000);
     return () => clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    if (!auth.userId) return;
+    getMembershipType({ userId: auth.userId }).then(setBcLevel).catch(() => {});
+  }, [auth.userId]);
 
   useEffect(() => {
     if (!auth.userId) return;
@@ -158,7 +165,7 @@ const MyDashboard = props => {
               style={{ opacity: avatarVisible ? 1 : 0 }}
             />
           </div>
-          <h3 className={s.helloMessage}>Hello, {auth.username}!</h3>
+          <h3 className={s.helloMessage}>Hello, {auth.username}! {bcLevel > 0 && <span className={bcLevel === 2 ? 'icon-tbc' : bcLevel === 3 ? 'icon-obc' : 'icon-bc'} />}</h3>
         </div>
 
         <div className='mt-4'>
