@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { inspectRbxm } from '../../lib/rbxm';
+import { extractParts } from '../../lib/rbxmParts';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
@@ -50,7 +51,7 @@ export default async function handler(req, res) {
         return res.json({ me: me.username, reports: rows });
       }
       if (tab === 'codes') return res.json({ me: me.username, codes: (await q('select * from public.promo_codes order by created_at desc')).rows });
-      if (tab === 'catalog') return res.json({ me: me.username, items: (await q('select i.*, f.size, f.filename, f.summary from public.catalog_items i left join public.item_files f on f.item_id = i.id order by i.id desc limit 200')).rows });
+      if (tab === 'catalog') return res.json({ me: me.username, items: (await q('select i.*, f.size, f.filename, f.summary from public.catalog_items i left join public.item_files f on f.item_id = i.id where coalesce(i.hidden, false) = false order by i.id desc limit 200')).rows });
       if (tab === 'security') return res.json({ me: me.username, log: (await q('select * from public.audit_log order by id desc limit 100')).rows });
       if (tab === 'system') {
         const s = (await q(`select (select count(*) from public."user") users, (select count(*) from public."user" where banned) banned,
@@ -236,8 +237,15 @@ export default async function handler(req, res) {
         const item = (await q(`insert into public.catalog_items (name, type, price) values ($1, 'Package', $2) returning id`, [name, price])).rows[0];
         await q('insert into public.item_files (item_id, filename, size, data, summary) values ($1, $2, $3, $4, $5)',
           [item.id, filename, file.length, file, JSON.stringify(summary)]);
-        await log('Imported package', `${name} (#${item.id}, ${summary.count} objects)`);
-        return res.json({ ok: true, id: Number(item.id), summary });
+        // Every body part of the rig becomes its own hidden catalog item (reachable by link, not listed)
+        let parts = [];
+        try { parts = extractParts(file); } catch (e) { console.error('extractParts failed', e); }
+        for (const p of parts) {
+          await q(`insert into public.catalog_items (name, type, price, description, hidden, parent_id, props) values ($1, $2, 0, $3, true, $4, $5)`,
+            [p.name, p.type, 'Part of the ' + name + ' package', item.id, JSON.stringify(p.props)]);
+        }
+        await log('Imported package', `${name} (#${item.id}, ${summary.count} objects, ${parts.length} parts)`);
+        return res.json({ ok: true, id: Number(item.id), parts: parts.length, summary });
       }
       default:
         return bad('Unknown action');
