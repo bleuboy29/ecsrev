@@ -592,7 +592,8 @@
             ;
             /* StarterCharacter.rbxm (R6): BodyColors from the rig */
             window.STARTER_RIG = {head:'#f2f3f3', torso:'#f2f3f3', la:'#f2f3f3', ra:'#f2f3f3', ll:'#6e99ca', rl:'#6e99ca'};
-            window.RIG_URL = '/api/package?id=2';
+            window.RIG_ID = (new URLSearchParams(location.search).get('rig') || '3').replace(/[^0-9]/g, '') || '3';
+            window.RIG_URL = '/api/package?id=' + window.RIG_ID;
 function parseRigRbxm(buf){
   var u=new Uint8Array(buf),dv=new DataView(buf);
   function lz4(src,n){var out=new Uint8Array(n),i=0,o=0;
@@ -624,8 +625,8 @@ function parseRigRbxm(buf){
   return res}
 
             window.RIG_READY = fetch(window.RIG_URL).then(function(r){ if(!r.ok) throw new Error('rig '+r.status); return r.arrayBuffer(); })
-                .then(function(b){ var rig = parseRigRbxm(b); if (rig.head && rig.torso) { window.STARTER_RIG = rig; } })
-                .catch(function(e){ console.warn('[rig] using built-in colors:', e && e.message); });
+                .then(function(b){ var rig = parseRigRbxm(b); if (rig.head && rig.torso) { window.STARTER_RIG = rig; console.log('[rig] loaded ' + window.RIG_URL, rig); } })
+                .catch(function(e){ console.warn('[rig] could not load ' + window.RIG_URL + ', using built-in colors:', e && e.message); });
             (function() {
                 var orig = window.getAvatarColors;
                 window.getAvatarColors = function() {
