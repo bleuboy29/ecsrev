@@ -590,6 +590,50 @@
                 return copy;
             }
             ;
+            /* StarterCharacter.rbxm (R6): BodyColors from the rig */
+            window.STARTER_RIG = {head:'#f2f3f3', torso:'#f2f3f3', la:'#f2f3f3', ra:'#f2f3f3', ll:'#6e99ca', rl:'#6e99ca'};
+            window.RIG_URL = '/api/package?id=2';
+function parseRigRbxm(buf){
+  var u=new Uint8Array(buf),dv=new DataView(buf);
+  function lz4(src,n){var out=new Uint8Array(n),i=0,o=0;
+    while(i<src.length){var t=src[i++],lit=t>>4;
+      if(lit===15){var b;do{b=src[i++];lit+=b}while(b===255)}
+      for(var k=0;k<lit;k++)out[o++]=src[i++];
+      if(i>=src.length)break;
+      var off=src[i]|(src[i+1]<<8);i+=2;var ml=t&15;
+      if(ml===15){var c;do{c=src[i++];ml+=c}while(c===255)}
+      ml+=4;var f=o-off;for(var j=0;j<ml;j++)out[o++]=out[f++]}
+    return out}
+  function ints(a,p,n){var r=[],acc=0;for(var i=0;i<n;i++){var v=((a[p+i]<<24)|(a[p+n+i]<<16)|(a[p+2*n+i]<<8)|a[p+3*n+i])>>>0;acc+=(v>>>1)^-(v&1);r.push(acc)}return r}
+  if(String.fromCharCode.apply(null,u.subarray(0,8))!=='<roblox!')throw new Error('not rbxm');
+  var cls={},names={},cols={},pos=32,td=new TextDecoder();
+  while(pos+16<=u.length){
+    var tag=String.fromCharCode.apply(null,u.subarray(pos,pos+4)),cl=dv.getUint32(pos+4,true),rl=dv.getUint32(pos+8,true);pos+=16;
+    var sz=cl?cl:rl,d=cl?lz4(u.subarray(pos,pos+sz),rl):u.subarray(pos,pos+sz);pos+=sz;
+    if(tag.indexOf('END')===0)break;
+    var dd=new DataView(d.buffer,d.byteOffset,d.byteLength);
+    if(tag==='INST'){var id=dd.getUint32(0,true),L=dd.getUint32(4,true),nm=td.decode(d.subarray(8,8+L)),p=8+L+1,cnt=dd.getUint32(p,true);p+=4;cls[id]={name:nm,n:cnt}}
+    else if(tag==='PROP'){var id2=dd.getUint32(0,true),L2=dd.getUint32(4,true),pn=td.decode(d.subarray(8,8+L2)),ty=d[8+L2],p2=9+L2,c=cls[id2];if(!c)continue;
+      if(pn==='Name'&&ty===1){var a=[];for(var k=0;k<c.n;k++){var l=dd.getUint32(p2,true);p2+=4;a.push(td.decode(d.subarray(p2,p2+l)));p2+=l}names[id2]=a}
+      else if(pn==='Color3uint8'&&ty===26){var a2=[];for(var k2=0;k2<c.n;k2++)a2.push([d[p2+k2],d[p2+c.n+k2],d[p2+2*c.n+k2]]);cols[id2]=a2}}
+  }
+  var hex=function(c){return '#'+c.map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')};
+  var map={Head:'head',Torso:'torso','Left Arm':'la','Right Arm':'ra','Left Leg':'ll','Right Leg':'rl'},res={};
+  for(var id3 in cls){if(cls[id3].name!=='Part'||!names[id3]||!cols[id3])continue;
+    names[id3].forEach(function(n,i){if(map[n]&&cols[id3][i])res[map[n]]=hex(cols[id3][i])})}
+  return res}
+
+            window.RIG_READY = fetch(window.RIG_URL).then(function(r){ if(!r.ok) throw new Error('rig '+r.status); return r.arrayBuffer(); })
+                .then(function(b){ var rig = parseRigRbxm(b); if (rig.head && rig.torso) { window.STARTER_RIG = rig; } })
+                .catch(function(e){ console.warn('[rig] using built-in colors:', e && e.message); });
+            (function() {
+                var orig = window.getAvatarColors;
+                window.getAvatarColors = function() {
+                    var c = orig();
+                    if (window.STARTER_RIG) { for (var k in window.STARTER_RIG) c[k] = window.STARTER_RIG[k]; }
+                    return c;
+                };
+            })();
             window.getAvatarFace = function() {
                 return avFace;
             }
@@ -2928,6 +2972,9 @@ plr.ch=ch;ch.pp=root;pg=new N('PlayerGui','PlayerGui',plr);bp=new N('Backpack','
             }
 
             function loadGameCode() {
+                Promise.race([window.RIG_READY || Promise.resolve(), new Promise(function(r){ setTimeout(r, 4000); })]).then(loadGameCode2);
+            }
+            function loadGameCode2() {
                 var hasScripts = window.rbxPlaceText.indexOf('name="Source"') >= 0 || /class="(Tool|ScreenGui)"/.test(window.rbxPlaceText);
                 window.rbxNeedScripts = hasScripts;
                 if (!hasScripts) {
