@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
-const COOLDOWN_HOURS = 23;            // кулдаун между созданием игр
+const COOLDOWN_SECONDS = 180;         // кулдаун между созданием игр (3 минуты)
+const MAX_GAMES = 10;                 // максимум игр (слотов) на игрока
 const COOLDOWN_EXEMPT_IDS = [1, 5];       // id без кулдауна, например [1]
 const MAX_RBXL_BYTES = 3 * 1024 * 1024;
 
@@ -352,11 +353,18 @@ export default async function handler(req, res) {
         const age = (await pool.query(
           `select extract(epoch from (now() - max(created_at)))::int as age
            from public.universe where creator_id = $1 and creator_type = 1`, [me])).rows[0].age;
-        if (age !== null && age < COOLDOWN_HOURS * 3600) {
-          const left = COOLDOWN_HOURS * 3600 - age;
+        if (age !== null && age < COOLDOWN_SECONDS) {
+          const left = COOLDOWN_SECONDS - age;
           return res.status(429).json({ errors: [{ code: 429,
-            message: `You can create a new game in ${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m` }] });
+            message: `You can create a new game in ${Math.floor(left / 60)}m ${left % 60}s` }] });
         }
+      }
+
+      const used = Number((await pool.query(
+        'select count(*) as n from public.universe where creator_id = $1 and creator_type = 1', [me])).rows[0].n);
+      if (used >= MAX_GAMES) {
+        return res.status(400).json({ errors: [{ code: 400,
+          message: `You have used all ${MAX_GAMES} game slots. Delete a game to create a new one.` }] });
       }
 
       const client = await pool.connect();
