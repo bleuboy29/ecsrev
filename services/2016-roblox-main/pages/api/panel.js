@@ -2,6 +2,9 @@
 import { Pool } from 'pg';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import { inspectRbxm } from '../../lib/rbxm';
+
+export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -47,7 +50,7 @@ export default async function handler(req, res) {
         return res.json({ me: me.username, reports: rows });
       }
       if (tab === 'codes') return res.json({ me: me.username, codes: (await q('select * from public.promo_codes order by created_at desc')).rows });
-      if (tab === 'catalog') return res.json({ me: me.username, items: (await q('select * from public.catalog_items order by id desc limit 200')).rows });
+      if (tab === 'catalog') return res.json({ me: me.username, items: (await q('select i.*, f.size, f.filename, f.summary from public.catalog_items i left join public.item_files f on f.item_id = i.id order by i.id desc limit 200')).rows });
       if (tab === 'security') return res.json({ me: me.username, log: (await q('select * from public.audit_log order by id desc limit 100')).rows });
       if (tab === 'system') {
         const s = (await q(`select (select count(*) from public."user") users, (select count(*) from public."user" where banned) banned,
@@ -197,6 +200,7 @@ export default async function handler(req, res) {
         break;
       }
       case 'delete_item': {
+        await q('delete from public.item_files where item_id = $1', [int(b.id)]);
         await q('delete from public.catalog_items where id = $1', [int(b.id)]);
         await log('Deleted item', `#${b.id}`);
         break;
@@ -218,6 +222,22 @@ export default async function handler(req, res) {
         await q('update public.catalog_items set price = $1 where id = $2', [price, int(b.id)]);
         await log('Changed item price', `#${b.id}: ${price}`);
         break;
+      }
+      case 'create_package': {
+        const name = String(b.name || '').trim().slice(0, 60);
+        const price = int(b.price);
+        if (!name || price === null || price < 0) return bad('Name and price are required');
+        let file;
+        try { file = Buffer.from(String(b.data || ''), 'base64'); } catch { return bad('Bad file'); }
+        if (!file.length || file.length > 3200000) return bad('File must be 1 byte - 3 MB');
+        let summary;
+        try { summary = inspectRbxm(file); } catch (e) { return bad(e.message || 'Cannot read this file'); }
+        const filename = String(b.filename || 'package.rbxm').slice(0, 80);
+        const item = (await q(`insert into public.catalog_items (name, type, price) values ($1, 'Package', $2) returning id`, [name, price])).rows[0];
+        await q('insert into public.item_files (item_id, filename, size, data, summary) values ($1, $2, $3, $4, $5)',
+          [item.id, filename, file.length, file, JSON.stringify(summary)]);
+        await log('Imported package', `${name} (#${item.id}, ${summary.count} objects)`);
+        return res.json({ ok: true, id: Number(item.id), summary });
       }
       default:
         return bad('Unknown action');
