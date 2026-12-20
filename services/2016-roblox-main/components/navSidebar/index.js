@@ -84,7 +84,7 @@ const NavSideBar = props => {
       <LinkEntry name='Groups' url='/My/Groups.aspx' icon='icon-nav-group' />
       <LinkEntry name='Forums' url='/Forum/Default.aspx' icon='icon-nav-forum' />
       <LinkEntry name='Blog' url='/info/blog' icon='icon-nav-blog' />
-      <a href='/BuildersClub/Upgrade.ashx'><p className={s.upgradeNowButton}>Upgrade Now</p></a>
+      <a href='/internal/membership'><p className={s.upgradeNowButton}>Upgrade Now</p></a>
     </div>
   </div>
 }
