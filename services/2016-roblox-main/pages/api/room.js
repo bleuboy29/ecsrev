@@ -47,8 +47,8 @@ export default async function handler(req, res) {
     await client.query('begin');
     // один запрос за раз на игру: так два игрока одновременно не создадут две комнаты
     await client.query('select pg_advisory_xact_lock($1)', [placeId]);
-    // комнаты без сигнала от хоста дольше 25 секунд считаются мёртвыми
-    await client.query("delete from public.browser_room where last_seen < now() - interval '25 seconds'");
+    // комнаты без сигнала от хоста дольше 45 секунд считаются мёртвыми
+    await client.query("delete from public.browser_room where last_seen < now() - interval '45 seconds'");
 
     if (req.method === 'POST') {
       if (!code) {
