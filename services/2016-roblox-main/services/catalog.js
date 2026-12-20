@@ -17,17 +17,52 @@ export const itemNameToEncodedName = (str) => {
 const itemPageLate2016Enabled = getFlag('itemPageLate2016Enabled', false);
 const csrEnabled = getFlag('clientSideRenderingEnabled', false);
 
+// --- Items stored in our own database (Supabase table catalog_items) ---
+const dbUrl = (path) => {
+  if (typeof window !== 'undefined') return path;
+  const base = process.env.NEXT_PUBLIC_BASE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'http://localhost:3000');
+  return base + path;
+}
+const dbJson = async (path, options) => {
+  try {
+    const r = await fetch(dbUrl(path), options);
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) {
+    return null;
+  }
+}
+
 export const getItemUrl = ({ assetId, name }) => {
   return `/catalog/${assetId}/${itemNameToEncodedName(name)}`;
 }
 
-export const searchCatalog = ({ category, subCategory, query, limit, cursor, sort, creatorType, creatorId }) => {
-  const params = new URLSearchParams({ op: 'search', category: category || '', subcategory: subCategory || '', keyword: query || '', limit: String(limit || 28), sortType: String(sort || 0) });
-  if (cursor) params.set('cursor', cursor);
-  return fetch('/api/catalog-items?' + params.toString()).then(r => {
-    if (!r.ok) throw new Error('Catalog error ' + r.status);
-    return r.json();
-  });
+export const searchCatalog = async ({ category, subCategory, query, limit, cursor, sort, creatorType, creatorId }) => {
+  let url = '/v1/search/items?category=' + category + '&limit=' + limit + '&sortType=' + sort;
+  if (cursor) {
+    url += '&cursor=' + encodeURIComponent(cursor);
+  }
+  if (query) {
+    url += '&keyword='+encodeURIComponent(query);
+  }
+  if (subCategory) {
+    url += '&subcategory=' + encodeURIComponent(subCategory);
+  }
+  if (creatorType && creatorId) {
+    url += '&creatorTargetId=' + creatorId +'&creatorType=' + creatorType;
+  }
+  const oldPromise = request('GET', getFullUrl('catalog', url)).then(d => d.data);
+  if (cursor) return oldPromise;
+  const params = new URLSearchParams({ op: 'search', category: category || '', subcategory: subCategory || '', keyword: query || '', limit: String(limit || 28) });
+  const [oldRes, dbRes] = await Promise.all([oldPromise.catch(() => null), dbJson('/api/catalog-items?' + params.toString())]);
+  const dbItems = dbRes && Array.isArray(dbRes.data) ? dbRes.data : [];
+  if (!oldRes) {
+    if (dbRes) return { data: dbItems, nextPageCursor: dbRes.nextPageCursor || null, previousPageCursor: null };
+    throw new Error('Catalog error');
+  }
+  const seen = new Set(dbItems.map(i => i.id));
+  oldRes.data = dbItems.concat((oldRes.data || []).filter(i => !seen.has(i.id)));
+  return oldRes;
 }
 
 /**
@@ -40,14 +75,51 @@ export const getProductInfoLegacy = async (assetId) => {
 
 export const getItemDetails = async (assetIdArray) => {
   if (assetIdArray.length === 0) return {data:{data: []}}
-  const r = await fetch('/api/catalog-items?op=details', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids: assetIdArray }),
-  });
-  if (!r.ok) throw new Error('Catalog error ' + r.status);
-  const d = await r.json();
-  return { data: { data: d.data } };
+  let res = null;
+  let oldError = null;
+  while (true) {
+    try {
+      res = await request('POST', getFullUrl('catalog', '/v1/catalog/items/details'), {
+        items: assetIdArray.map(v => {
+          return {
+            itemType: 'Asset',
+            id: v,
+          }
+        })
+      });
+      for (const item of res.data.data) {
+        if (typeof item.isForSale === 'undefined') {
+          item.isForSale = (item.unitsAvailableForConsumption !== 0 && typeof item.price === 'number' && typeof item.lowestPrice === 'undefined');
+        }
+      }
+      break;
+    } catch (e) {
+      // @ts-ignore
+      if (e.response && e.response.status === 429 && process.browser) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        continue;
+      }
+      oldError = e;
+      res = null;
+      break;
+    }
+  }
+  // Ids the old backend did not return may be our own items (Supabase catalog_items)
+  const found = new Set(res && res.data && res.data.data ? res.data.data.map(x => Number(x.id)) : []);
+  const missing = assetIdArray.filter(v => !found.has(Number(v)));
+  if (missing.length) {
+    const dbRes = await dbJson('/api/catalog-items?op=details', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: missing }),
+    });
+    if (dbRes && Array.isArray(dbRes.data) && dbRes.data.length) {
+      if (!res) res = { data: { data: [] } };
+      res.data.data = res.data.data.concat(dbRes.data);
+    }
+  }
+  if (!res) throw oldError;
+  return res;
 }
 
 export const getRecommendations = ({ assetId, assetTypeId, limit }) => {
