@@ -1,0 +1,82 @@
+// services/2016-roblox-main/pages/api/catalog-items.js
+import { Pool } from 'pg';
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
+
+const ASSET_TYPE = { Hat: 8, Shirt: 11, Pants: 12, Face: 18, Gear: 19, Package: 32 };
+const BY_SUB = {
+  accessories: ['Hat'], faces: ['Face'], shirt: ['Shirt'], pants: ['Pants'],
+  clothing: ['Shirt', 'Pants'], packages: ['Package'], teeshirt: [], heads: [],
+};
+
+function typesFor(category, subcategory) {
+  const cat = String(category || '').toLowerCase();
+  const sub = String(subcategory || '').toLowerCase();
+  let types = null; // null = everything
+  if (Object.prototype.hasOwnProperty.call(BY_SUB, sub)) types = BY_SUB[sub];
+  else if (cat === 'gear' || cat === 'gears') types = ['Gear'];
+  else if (cat === 'bodyparts') types = ['Face', 'Package'];
+  if (cat === 'collectible' || cat === 'collectibles') types = [];
+  return types;
+}
+
+const shape = r => ({
+  id: Number(r.id),
+  itemType: 'Asset',
+  assetType: ASSET_TYPE[r.type] || 8,
+  name: r.name,
+  description: '',
+  price: Number(r.price),
+  priceTickets: null,
+  currency: 1,
+  isForSale: true,
+  productId: Number(r.id),
+  itemRestrictions: [],
+  genres: ['All'],
+  creatorName: 'Syntax',
+  creatorType: 'User',
+  creatorTargetId: 1,
+  favoriteCount: 0,
+  createdAt: r.created_at,
+  updatedAt: r.created_at,
+  offsaleDeadline: null,
+});
+
+export default async function handler(req, res) {
+  const op = String(req.query.op || '');
+  try {
+    if (op === 'search') {
+      const limit = Math.min(Math.max(Number(req.query.limit) || 28, 1), 60);
+      const offset = Math.max(Number(req.query.cursor) || 0, 0);
+      const types = typesFor(req.query.category, req.query.subcategory);
+      const keyword = String(req.query.keyword || '').slice(0, 60);
+      const where = `($1::text[] is null or type = any($1::text[])) and ($2 = '' or name ilike '%' || $2 || '%')`;
+      if (types && types.length === 0) {
+        return res.json({ data: [], nextPageCursor: null, previousPageCursor: null, _total: 0 });
+      }
+      const rows = (await pool.query(
+        `select id from public.catalog_items where ${where} order by id desc limit $3 offset $4`,
+        [types, keyword, limit, offset])).rows;
+      const total = Number((await pool.query(`select count(*) c from public.catalog_items where ${where}`, [types, keyword])).rows[0].c);
+      return res.json({
+        data: rows.map(r => ({ id: Number(r.id), itemType: 'Asset' })),
+        nextPageCursor: offset + limit < total ? String(offset + limit) : null,
+        previousPageCursor: offset > 0 ? String(Math.max(offset - limit, 0)) : null,
+        _total: total,
+      });
+    }
+    if (op === 'details' && req.method === 'POST') {
+      const ids = ((req.body || {}).ids || []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0).slice(0, 100);
+      if (!ids.length) return res.json({ data: [] });
+      const rows = (await pool.query('select id, name, type, price, created_at from public.catalog_items where id = any($1::int8[])', [ids])).rows;
+      return res.json({ data: rows.map(shape) });
+    }
+    return res.status(404).end();
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
