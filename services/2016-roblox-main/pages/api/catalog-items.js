@@ -6,7 +6,12 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const ASSET_TYPE = { Hat: 8, Shirt: 11, Pants: 12, Face: 18, Gear: 19, Package: 32 };
+// Roblox AssetTypeIds. Body parts get their own types so they never look like accessories.
+const ASSET_TYPE = {
+  Hat: 8, Shirt: 11, Pants: 12, Face: 18, Gear: 19, Package: 32,
+  Head: 17, Torso: 27, RightArm: 28, LeftArm: 29, LeftLeg: 30, RightLeg: 31,
+};
+const BODY_PARTS = ['Head', 'Torso', 'LeftArm', 'RightArm', 'LeftLeg', 'RightLeg'];
 const BY_SUB = {
   accessories: ['Hat'], faces: ['Face'], shirt: ['Shirt'], pants: ['Pants'],
   clothing: ['Shirt', 'Pants'], packages: ['Package'], teeshirt: [], heads: [],
@@ -28,11 +33,11 @@ const shape = r => ({
   itemType: 'Asset',
   assetType: ASSET_TYPE[r.type] || 8,
   name: r.name,
-  description: '',
+  description: r.description || '',
   price: Number(r.price),
   priceTickets: null,
   currency: 1,
-  isForSale: true,
+  isForSale: !BODY_PARTS.includes(r.type),
   productId: Number(r.id),
   itemRestrictions: [],
   genres: ['All'],
@@ -53,7 +58,8 @@ export default async function handler(req, res) {
       const offset = Math.max(Number(req.query.cursor) || 0, 0);
       const types = typesFor(req.query.category, req.query.subcategory);
       const keyword = String(req.query.keyword || '').slice(0, 60);
-      const where = `($1::text[] is null or type = any($1::text[])) and ($2 = '' or name ilike '%' || $2 || '%')`;
+      // hidden = body parts of a package: reachable by link, never listed in the catalog
+      const where = `coalesce(hidden, false) = false and ($1::text[] is null or type = any($1::text[])) and ($2 = '' or name ilike '%' || $2 || '%')`;
       if (types && types.length === 0) {
         return res.json({ data: [], nextPageCursor: null, previousPageCursor: null, _total: 0 });
       }
@@ -71,7 +77,7 @@ export default async function handler(req, res) {
     if (op === 'details' && req.method === 'POST') {
       const ids = ((req.body || {}).ids || []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0).slice(0, 100);
       if (!ids.length) return res.json({ data: [] });
-      const rows = (await pool.query('select id, name, type, price, created_at from public.catalog_items where id = any($1::int8[])', [ids])).rows;
+      const rows = (await pool.query('select id, name, type, price, description, created_at from public.catalog_items where id = any($1::int8[])', [ids])).rows;
       return res.json({ data: rows.map(shape) });
     }
     return res.status(404).end();
