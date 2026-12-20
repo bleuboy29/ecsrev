@@ -174,6 +174,34 @@ public class GameServerService : ServiceBase
         });
     }
 
+    /// <summary>
+    /// Counts a visit that came from the browser client (no RCC involved).
+    /// One visit per user per place per 30 minutes, so page reloads do not inflate the counter.
+    /// </summary>
+    public async Task OnBrowserVisit(long userId, long placeId)
+    {
+        var recent = await db.QuerySingleOrDefaultAsync<Dto.Total>(
+            "SELECT COUNT(*) as total FROM asset_play_history WHERE user_id = :user_id AND asset_id = :asset_id AND created_at > now() - interval '30 minutes'",
+            new
+            {
+                user_id = userId,
+                asset_id = placeId,
+            });
+        if (recent != null && recent.total != 0) return;
+        // ended_at is set right away: the browser client never calls OnPlayerLeave
+        await db.ExecuteAsync(
+            "INSERT INTO asset_play_history (asset_id, user_id, ended_at) VALUES (:asset_id, :user_id, now())",
+            new
+            {
+                asset_id = placeId,
+                user_id = userId,
+            });
+        await db.ExecuteAsync("UPDATE asset_place SET visit_count = visit_count + 1 WHERE asset_id = :id", new
+        {
+            id = placeId,
+        });
+    }
+
     public async Task OnPlayerLeave(long userId, long placeId, string serverId)
     {
         await db.ExecuteAsync(
