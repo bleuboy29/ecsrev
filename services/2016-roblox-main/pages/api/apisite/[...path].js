@@ -520,6 +520,14 @@ export default async function handler(req, res) {
       return res.status(200).json({});
     }
 
+    // членство (Builders Club): 0 нет, 1 BC, 2 TBC, 3 OBC
+    const memMatch = route.match(/^premiumfeatures\/v1\/users\/(\d+)\/validate-membership$/);
+    if (req.method === 'GET' && memMatch) {
+      const { rows } = await pool.query(
+        'select membership_type from public.user_membership where user_id = $1', [memMatch[1]]);
+      return res.status(200).json(rows[0] ? Number(rows[0].membership_type) : false);
+    }
+
     // заглушки
     if (req.method === 'GET') {
       for (const [re, body] of stubs) {
