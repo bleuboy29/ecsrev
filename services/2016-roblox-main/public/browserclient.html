@@ -592,7 +592,9 @@
             ;
             /* StarterCharacter.rbxm (R6): BodyColors from the rig */
             window.STARTER_RIG = {head:'#f2f3f3', torso:'#f2f3f3', la:'#f2f3f3', ra:'#f2f3f3', ll:'#6e99ca', rl:'#6e99ca'};
-            window.RIG_ID = (new URLSearchParams(location.search).get('rig') || '3').replace(/[^0-9]/g, '') || '3';
+            window.MAIN_RIG_ID = '9'; /* main rig: Roblox Rig, catalog id 9 */
+            window.RIG_PARTS = {'Head': 10, 'Left Arm': 11, 'Left Leg': 12, 'Right Arm': 13, 'Right Leg': 14, 'Torso': 15}; /* catalog ids of its parts */
+            window.RIG_ID = (new URLSearchParams(location.search).get('rig') || window.MAIN_RIG_ID).replace(/[^0-9]/g, '') || window.MAIN_RIG_ID;
             window.RIG_URL = '/api/package?id=' + window.RIG_ID;
 function parseRigRbxm(buf){
   var u=new Uint8Array(buf),dv=new DataView(buf);
@@ -624,7 +626,8 @@ function parseRigRbxm(buf){
     names[id3].forEach(function(n,i){if(map[n]&&cols[id3][i])res[map[n]]=hex(cols[id3][i])})}
   return res}
 
-            window.RIG_READY = fetch(window.RIG_URL).then(function(r){ if(!r.ok) throw new Error('rig '+r.status); return r.arrayBuffer(); })
+            window.RIG_READY = (window.RIG_ID ? Promise.resolve(window.RIG_ID) : fetch('/api/catalog-items?op=search&category=bodyparts&keyword=Rig&limit=1').then(function(r){ return r.json(); }).then(function(j){ if(!j.data || !j.data.length) throw new Error('no rig package in the catalog'); return String(j.data[0].id); }))
+                .then(function(id){ window.RIG_URL = '/api/package?id=' + id; return fetch(window.RIG_URL); }).then(function(r){ if(!r.ok) throw new Error('rig '+r.status); return r.arrayBuffer(); })
                 .then(function(b){ var rig = parseRigRbxm(b); if (rig.head && rig.torso) { window.STARTER_RIG = rig; console.log('[rig] loaded ' + window.RIG_URL, rig); } })
                 .catch(function(e){ console.warn('[rig] could not load ' + window.RIG_URL + ', using built-in colors:', e && e.message); });
             (function() {
