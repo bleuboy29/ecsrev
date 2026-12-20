@@ -4647,7 +4647,7 @@ while(msgs.children.length>40)msgs.firstChild.remove();addChatMsg(name,txt);
 if(!(IS_MOBILE?msgsOn:chatOn)){unread++;updCounter()}}
 function applyChat(){
 const showMsgs=IS_MOBILE?msgsOn:chatOn,showInput=chatOn;
-chatBox.style.display='block';chatBox.style.opacity='0';chatBox.style.pointerEvents='none';
+chatBox.style.display='block';chatBox.style.opacity=IS_MOBILE?'0':'1';chatBox.style.pointerEvents=IS_MOBILE?'none':'auto';
 msgs.style.display=showMsgs?'flex':'none';
 input.style.display=showInput?'block':'none';
 chatIcon.innerHTML=ICON.chat(chatOn?DOWN:UP);if(typeof chatBtn!=='undefined')chatBtn.style.display=(IS_MOBILE&&!chatOn)?'block':'none';
