@@ -6259,34 +6259,20 @@ step(dt);updateMultiplayer(dt);draw()})(last);
         <script>
             (function () {
                 var ROOM_API = "/api/room";
+                var placeId = null;
+                var migrating = false;
 
-                // ---- видимый экран статуса (стартовый экран скрыт, поэтому без него страница пустая) ----
-                var ov = document.createElement("div");
-                ov.id = "roomOverlay";
-                ov.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#111;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;font-family:Arial,sans-serif;text-align:center;padding:20px;";
-                ov.innerHTML = '<div id="roomOvText" style="font-size:20px;max-width:560px;line-height:1.4"></div>' +
-                    '<button id="roomOvBtn" style="display:none;margin-top:18px;padding:10px 22px;font-size:16px;cursor:pointer">Try again</button>';
-                document.body.appendChild(ov);
-                document.getElementById("roomOvBtn").onclick = function () { location.reload(); };
-                function ovShow(text, isError, withButton) {
-                    ov.style.display = "flex";
-                    var t = document.getElementById("roomOvText");
-                    t.textContent = text;
-                    t.style.color = isError ? "#ff8c8c" : "#fff";
-                    document.getElementById("roomOvBtn").style.display = withButton ? "inline-block" : "none";
+                // все сообщения идут в консоль (DevTools), игроку на экране ничего не показываем
+                function log() {
+                    try {
+                        var a = ["[room]"];
+                        for (var i = 0; i < arguments.length; i++) { a.push(arguments[i]); }
+                        console.log.apply(console, a);
+                    } catch (e) {}
                 }
-                // когда игра началась, её собственный экран загрузки берёт управление
-                setInterval(function () { if (Net.started && ov.style.display !== "none") { ov.style.display = "none"; } }, 300);
-
-                var origStatus = netSetStatus;
-                netSetStatus = function (text, isError) {
-                    origStatus(text, isError);
-                    if (!Net.started && text) { ovShow(text, isError, false); }
-                };
-
                 function fail(msg) {
+                    log("FATAL:", msg);
                     document.getElementById("start").disabled = false;
-                    try { ov.style.display = "none"; } catch (e) {}
                     showClientError(msg);
                 }
                 function j(url) {
@@ -6302,8 +6288,8 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                         .then(function (r) { return r.ok ? r.json() : null; })
                         .catch(function () { return null; });
                 }
-                function roomBeat(placeId, code, extra) {
-                    var body = { placeId: Number(placeId), code: code };
+                function roomBeat(pid, code, extra) {
+                    var body = { placeId: Number(pid), code: code };
                     for (var k in (extra || {})) { body[k] = extra[k]; }
                     return fetch(ROOM_API, {
                         method: "POST",
@@ -6312,40 +6298,357 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                         keepalive: true
                     }).catch(function () {});
                 }
-                function setUrl(placeId, code) {
-                    try { history.replaceState(null, "", "/games/" + placeId + "/BrowserClient/start/" + code); } catch (e) {}
+                function setUrl(pid, code) {
+                    try { history.replaceState(null, "", "/games/" + pid + "/BrowserClient/start/" + code); } catch (e) {}
                 }
 
-                // запоминаем, когда комната закрылась (ошибка подключения, хост ушёл и т.д.)
+                try { NET_PEER_CONFIG.debug = 1; } catch (e) {}
+
+                // статусы движка -> консоль
+                var origStatus = netSetStatus;
+                netSetStatus = function (text, isError) {
+                    origStatus(text, isError);
+                    if (text) { log(isError ? "ERROR:" : "status:", text); }
+                };
+
+                // ---- сжатие карты (gzip): в разы меньше данных через WebRTC ----
+                var canZ = (typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined");
+                var zCache = { text: null, b64: null };
+                async function gzipB64(text) {
+                    if (zCache.text === text && zCache.b64) { return zCache.b64; }
+                    var cs = new CompressionStream("gzip");
+                    var w = cs.writable.getWriter();
+                    w.write(new TextEncoder().encode(text));
+                    w.close();
+                    var bytes = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+                    var bin = "", step = 0x8000;
+                    for (var i = 0; i < bytes.length; i += step) {
+                        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+                    }
+                    zCache = { text: text, b64: btoa(bin) };
+                    return zCache.b64;
+                }
+                async function gunzipB64(b64) {
+                    var bin = atob(b64);
+                    var bytes = new Uint8Array(bin.length);
+                    for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+                    var ds = new DecompressionStream("gzip");
+                    var w = ds.writable.getWriter();
+                    w.write(bytes);
+                    w.close();
+                    return await new Response(ds.readable).text();
+                }
+
+                // гость сообщает хосту, что умеет принимать сжатую карту
+                var origSend = netSend;
+                netSend = function (conn, message) {
+                    if (canZ && message && message.t === "hi") { message.z = 1; }
+                    return origSend(conn, message);
+                };
+
+                // хост: сжатая отправка карты (старая отправка остаётся запасной)
+                var origSendMap = netSendMap;
+                netSendMap = async function (guest) {
+                    if (!guest.z || !canZ) { return origSendMap(guest); }
+                    try {
+                        var b64 = await gzipB64(Net.mapText);
+                        log("sending the map (compressed " + (b64.length / 1048576).toFixed(2) + " MB) to", guest.name);
+                        netSend(guest.conn, { t: "zb" });
+                        for (var i = 0; i < b64.length; i += 16000) {
+                            while (guest.conn.open && guest.conn.dataChannel && guest.conn.dataChannel.bufferedAmount > 2000000) {
+                                await sleep(40);
+                            }
+                            if (!guest.conn.open) { return; }
+                            netSend(guest.conn, { t: "zc", d: b64.slice(i, i + 16000) });
+                        }
+                        netSend(guest.conn, { t: "ze", title: Net.mapTitle, creator: Net.mapCreator });
+                    } catch (e) {
+                        log("compressed send failed, using the old way:", e);
+                        return origSendMap(guest);
+                    }
+                };
+
+                // гость: приём сжатой карты
+                var origGuestMsg = netGuestGotMessage;
+                var lastLogged = 0;
+                netGuestGotMessage = function (m) {
+                    if (m.t === "zb") {
+                        netMapParts = [];
+                        netMapSize = 0;
+                        lastLogged = 0;
+                        log("receiving the map (compressed)...");
+                        return;
+                    }
+                    if (m.t === "zc") {
+                        if (typeof m.d === "string") {
+                            netMapParts.push(m.d);
+                            netMapSize += m.d.length;
+                            if (netMapSize - lastLogged > 262144) {
+                                lastLogged = netMapSize;
+                                log("received " + (netMapSize / 1048576).toFixed(2) + " MB");
+                            }
+                        }
+                        return;
+                    }
+                    if (m.t === "ze") {
+                        var b64 = netMapParts.join("");
+                        netMapParts = [];
+                        gunzipB64(b64).then(function (text) {
+                            Net.mapText = text;
+                            netEl("placeTitle").value = netCleanText(m.title).slice(0, 40);
+                            netEl("creatorName").value = netCleanText(m.creator).slice(0, 20);
+                            log("map received, starting the game");
+                            startGame(true);
+                        }).catch(function (e) {
+                            log("ERROR: could not unpack the map:", e);
+                            origLeave("Could not read the map from the host.", true);
+                        });
+                        return;
+                    }
+                    return origGuestMsg(m);
+                };
+
+                // хост: запоминаем, умеет ли гость сжатие; узнаём игроков, переживших смену хоста
+                var origAccept = netHostAcceptGuest;
+                netHostAcceptGuest = function (guest, m) {
+                    guest.z = !!m.z;
+                    var rid = String(m.rid || "");
+                    if (m.mig && /^p\d+$/.test(rid) && Net.players[rid]) {
+                        var taken = false;
+                        for (var i = 0; i < netGuests.length; i++) { if (netGuests[i].id === rid) { taken = true; } }
+                        if (!taken) {
+                            guest.id = rid;
+                            guest.name = Net.players[rid].name;
+                            netGuests.push(guest);
+                            var list = [{ id: "host", n: Net.myName }];
+                            for (var k = 0; k < netGuests.length; k++) {
+                                if (netGuests[k] !== guest) { list.push({ id: netGuests[k].id, n: netGuests[k].name }); }
+                            }
+                            netSend(guest.conn, { t: "w", id: guest.id, n: guest.name, l: list });
+                            log("player came back after the host change:", guest.name);
+                            return;
+                        }
+                    }
+                    return origAccept(guest, m);
+                };
+
+                // ---- выход из комнаты ----
                 var lastLeave = null;
                 var origLeave = leaveRoom;
                 leaveRoom = function (message, isError) {
-                    lastLeave = { msg: String(message || ""), t: Date.now() };
-                    var started = Net.started;
-                    var result = origLeave.apply(this, arguments);
-                    if (!started && isError && message) { ovShow(String(message), true, false); }
-                    return result;
+                    var text = String(message || "");
+                    // хост пропал, а игра уже идёт: пробуем передать хоста другому игроку
+                    if (Net.mode === "guest" && Net.started && !migrating &&
+                        /^(The host left the room|The host closed the room|Lost connection to the host)/.test(text)) {
+                        onHostLost(text);
+                        return;
+                    }
+                    // хост уходит один (гостей нет): закрываем комнату на сервере
+                    if (Net.mode === "host" && placeId && netGuests.length === 0) {
+                        roomBeat(placeId, Net.roomCode, { action: "close" });
+                    }
+                    lastLeave = { msg: text, t: Date.now() };
+                    log("leaveRoom:", text || "(left)");
+                    return origLeave.apply(this, arguments);
                 };
 
-                // защита от зависания: гость зашёл, а карта не приходит
-                function watchMap() {
-                    var lastSize = -1, lastMove = Date.now();
-                    var iv = setInterval(function () {
-                        if (Net.started || Net.mode !== "guest") { clearInterval(iv); return; }
-                        var size = (typeof netMapSize === "number") ? netMapSize : 0;
-                        if (size !== lastSize) { lastSize = size; lastMove = Date.now(); }
-                        if (Date.now() - lastMove > 60000) {
-                            clearInterval(iv);
-                            ovShow("The host did not send the game. Press the button to try again.", true, true);
-                        }
-                    }, 1000);
+                // ---- передача хоста ----
+                function idNum(id) {
+                    var m = /^p(\d+)$/.exec(String(id));
+                    return m ? Number(m[1]) : 1e9;
                 }
 
-                // подключаемся к комнате по коду: "joined" | "full" | "fail"
+                function keepRoomAlive() {
+                    if (keepRoomAlive.on) { return; }
+                    keepRoomAlive.on = true;
+                    setInterval(function () {
+                        if (Net.mode !== "host") { return; }
+                        roomBeat(placeId, Net.roomCode, { players: Object.keys(Net.players).length + 1 });
+                    }, 8000);
+                }
+
+                function cleanupStale() {
+                    if (Net.mode !== "host") { return; }
+                    for (var id in Net.players) {
+                        if (id === "host") { continue; }
+                        var present = false;
+                        for (var i = 0; i < netGuests.length; i++) { if (netGuests[i].id === id) { present = true; } }
+                        if (!present) {
+                            log("removing", id, "(did not reconnect)");
+                            netRemovePlayer(id);
+                            netSendToAllGuests({ t: "l", id: id }, null);
+                        }
+                    }
+                }
+
+                function becomeNewHost(code) {
+                    return new Promise(function (resolve) {
+                        var tries = 0;
+                        function attempt() {
+                            tries++;
+                            log("taking over the room " + code + " (try " + tries + ")");
+                            var peer = new Peer(NET_PREFIX + code, NET_PEER_CONFIG);
+                            netPeer = peer;
+                            var opened = false;
+                            peer.on("open", function () {
+                                opened = true;
+                                Net.mode = "host";
+                                Net.myId = "host";
+                                Net.roomCode = code;
+                                netGuests = [];
+                                var max = 0;
+                                for (var id in Net.players) { if (idNum(id) < 1e9) { max = Math.max(max, idNum(id)); } }
+                                netNextId = max + 1;
+                                Net.mapTitle = netEl("placeTitle").value;
+                                Net.mapCreator = netEl("creatorName").value;
+                                netSay("You are now the host.");
+                                log("I am the new host of room", code);
+                                keepRoomAlive();
+                                roomBeat(placeId, code, { players: Object.keys(Net.players).length + 1 });
+                                setTimeout(cleanupStale, 30000);
+                                resolve(true);
+                            });
+                            peer.on("connection", function (conn) { netHostGotConnection(conn); });
+                            peer.on("disconnected", function () {
+                                if (netPeer === peer && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} }
+                            });
+                            peer.on("error", function (err) {
+                                log("new host peer error:", err && err.type);
+                                if (opened || netPeer !== peer) { return; }
+                                try { peer.destroy(); } catch (e) {}
+                                if (tries >= 15) { resolve(false); return; }
+                                setTimeout(attempt, 2000);
+                            });
+                        }
+                        attempt();
+                    });
+                }
+
+                function reconnectTo(leader, code, myName, myId) {
+                    return new Promise(function (resolve) {
+                        var done = false, retryPending = false;
+                        var peer = new Peer(NET_PEER_CONFIG);
+                        netPeer = peer;
+                        var timer = setTimeout(function () {
+                            log("no answer from", leader);
+                            finish(false);
+                        }, 20000);
+
+                        function finish(ok) {
+                            if (done) { return; }
+                            done = true;
+                            clearTimeout(timer);
+                            if (!ok) {
+                                try { peer.destroy(); } catch (e) {}
+                                if (netPeer === peer) { netPeer = null; }
+                                netToHost = null;
+                            }
+                            resolve(ok);
+                        }
+                        function retry() {
+                            if (done || retryPending) { return; }
+                            retryPending = true;
+                            setTimeout(function () { retryPending = false; connect(); }, 2000);
+                        }
+                        function connect() {
+                            if (done || !peer.open) { return; }
+                            log("connecting to the new host (" + leader + ")...");
+                            var conn = peer.connect(NET_PREFIX + code, { reliable: true });
+                            netToHost = conn;
+                            conn.on("open", function () {
+                                netSend(conn, { t: "hi", n: myName, mig: 1, rid: myId });
+                            });
+                            conn.on("data", function (m) {
+                                if (!m || typeof m !== "object") { return; }
+                                if (m.t === "w") {
+                                    Net.mode = "guest";
+                                    Net.myId = String(m.id);
+                                    Net.roomCode = code;
+                                    delete Net.players[leader];
+                                    var list = m.l || [];
+                                    for (var i = 0; i < list.length; i++) {
+                                        netAddPlayer(String(list[i].id), netCleanName(list[i].n));
+                                    }
+                                    netRefreshScreen();
+                                    var h = Net.players["host"];
+                                    netSay((h ? h.name : "Another player") + " is now the host.");
+                                    log("reconnected to the new host");
+                                    finish(true);
+                                } else if (m.t === "x") {
+                                    finish(false);
+                                } else if (done && Net.mode === "guest") {
+                                    netGuestGotMessage(m);
+                                }
+                            });
+                            conn.on("close", function () {
+                                if (!done) { retry(); return; }
+                                if (netToHost === conn && Net.mode === "guest") { leaveRoom("The host closed the room.", true); }
+                            });
+                            conn.on("error", function () {
+                                if (!done) { retry(); return; }
+                                if (netToHost === conn && Net.mode === "guest") { leaveRoom("Lost connection to the host.", true); }
+                            });
+                        }
+
+                        peer.on("open", connect);
+                        peer.on("disconnected", function () {
+                            if (netPeer === peer && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} }
+                        });
+                        peer.on("error", function (err) {
+                            log("peer error while reconnecting:", err && err.type);
+                            if (done) { return; }
+                            if (err && err.type === "peer-unavailable") { retry(); } else { finish(false); }
+                        });
+                    });
+                }
+
+                async function onHostLost(reason) {
+                    if (migrating) { return; }
+                    var me = Net.myId, myName = Net.myName, code = Net.roomCode;
+                    var survivors = [];
+                    for (var id in Net.players) { if (id !== "host") { survivors.push(id); } }
+                    if (!survivors.length) {
+                        // игрок был один с хостом: сессия заканчивается
+                        log("the host left and nobody else is here: session over");
+                        return origLeave("The host left the room.", true);
+                    }
+                    migrating = true;
+                    log("host lost (" + reason + "). Players left: " + (survivors.length + 1));
+                    var oldConn = netToHost, oldPeer = netPeer;
+                    netToHost = null;
+                    netPeer = null;
+                    Net.mode = "migrating";
+                    try { if (oldConn) { oldConn.close(); } } catch (e) {}
+                    try { if (oldPeer) { oldPeer.destroy(); } } catch (e) {}
+                    netRemovePlayer("host");
+                    var dead = {};
+                    try {
+                        for (;;) {
+                            var cands = survivors.concat([me]).filter(function (x) { return !dead[x]; })
+                                .sort(function (a, b) { return idNum(a) - idNum(b); });
+                            var leader = cands[0];
+                            log("new host should be:", leader, leader === me ? "(me)" : "");
+                            if (leader === me) {
+                                var ok = await becomeNewHost(code);
+                                if (!ok) { origLeave("Could not take over the room.", true); }
+                                break;
+                            }
+                            var joined = await reconnectTo(leader, code, myName, me);
+                            if (joined) { break; }
+                            dead[leader] = true;
+                            netRemovePlayer(leader);
+                        }
+                    } finally {
+                        migrating = false;
+                    }
+                }
+
+                // ---- подключение / создание комнаты ----
                 function tryJoin(code) {
                     return new Promise(function (resolve) {
                         lastLeave = null;
                         document.getElementById("roomCode").value = code;
+                        log("joining room", code);
                         joinRoom();
                         var t0 = Date.now();
                         var iv = setInterval(function () {
@@ -6363,7 +6666,6 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                     });
                 }
 
-                // создаём комнату с нужным кодом: возвращает итоговый код или ""
                 function createRoom(code) {
                     return new Promise(function (resolve) {
                         var forced = code;
@@ -6373,6 +6675,7 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                             return origMake();
                         };
                         lastLeave = null;
+                        log("creating room", code);
                         hostRoom();
                         var t0 = Date.now();
                         var iv = setInterval(function () {
@@ -6389,18 +6692,21 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                     });
                 }
 
-                function keepRoomAlive(placeId) {
-                    var iv = setInterval(function () {
-                        if (Net.mode !== "host") { clearInterval(iv); return; }
-                        roomBeat(placeId, Net.roomCode, { players: Object.keys(Net.players).length + 1 });
-                    }, 8000);
-                    addEventListener("pagehide", function () {
-                        if (Net.mode === "host") { roomBeat(placeId, Net.roomCode, { action: "close" }); }
+                // гость ждёт карту: "started" | "lost" | "stalled"
+                function waitStart() {
+                    return new Promise(function (resolve) {
+                        var lastSize = -1, lastMove = Date.now();
+                        var iv = setInterval(function () {
+                            if (Net.started) { clearInterval(iv); resolve("started"); return; }
+                            if (Net.mode !== "guest") { clearInterval(iv); resolve("lost"); return; }
+                            var size = (typeof netMapSize === "number") ? netMapSize : 0;
+                            if (size !== lastSize) { lastSize = size; lastMove = Date.now(); }
+                            if (Date.now() - lastMove > 60000) { clearInterval(iv); resolve("stalled"); }
+                        }, 1000);
                     });
                 }
 
-                async function hostFlow(placeId, code) {
-                    ovShow("Creating room " + code + "...", false, false);
+                async function hostFlow(code) {
                     var finalCode = await createRoom(code);
                     if (!finalCode) {
                         roomBeat(placeId, code, { action: "close" });
@@ -6410,9 +6716,9 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                     if (finalCode !== code) { roomBeat(placeId, code, { action: "close" }); }
                     roomBeat(placeId, finalCode, { players: 1 });
                     setUrl(placeId, finalCode);
-                    keepRoomAlive(placeId);
+                    keepRoomAlive();
+                    log("room is ready:", finalCode);
 
-                    // название игры и автор
                     var details = await j("/api/apisite/games/v1/games/multiget-place-details?placeIds=" + placeId);
                     if (details && details[0]) {
                         document.getElementById("placeTitle").value = String(details[0].name || "").slice(0, 40);
@@ -6420,7 +6726,6 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                         if (builder && builder.name) { document.getElementById("creatorName").value = builder.name; }
                     }
 
-                    // .rbxl этой игры
                     var resp;
                     try { resp = await fetch("/api/apisite/develop/v1/places/" + placeId + "/rbxl", { credentials: "include" }); }
                     catch (e) { roomBeat(placeId, finalCode, { action: "close" }); fail("Could not download the game file."); return; }
@@ -6438,18 +6743,16 @@ step(dt);updateMultiplayer(dt);draw()})(last);
 
                 async function autoStart() {
                     var m = location.pathname.match(/\/games\/(\d+)\/BrowserClient\/start(?:\/([A-Za-z0-9]{6}))?/i);
-                    var placeId = m ? m[1] : new URLSearchParams(location.search).get("placeId");
+                    placeId = m ? m[1] : new URLSearchParams(location.search).get("placeId");
                     if (!placeId) { fail("No game id in the URL."); return; }
                     var urlCode = m && m[2] ? m[2].toUpperCase() : "";
 
-                    // ник с сайта
                     var name = "Guest" + (1000 + Math.floor(Math.random() * 9000));
                     var me = await j("/api/apisite/users/v1/users/authenticated");
                     if (me && me.name) { name = me.name; }
                     document.getElementById("username").value = name;
-                    ovShow("Looking for a room...", false, false);
+                    log("player:", name, "| game:", placeId);
 
-                    // ищем комнату: если есть живая, заходим в неё, если нет, создаём свою
                     var exclude = "";
                     for (var attempt = 0; attempt < 16; attempt++) {
                         var params = { placeId: placeId };
@@ -6459,20 +6762,27 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                         if (!room || !room.code) { fail("Could not reach the room server."); return; }
                         urlCode = room.code;
                         setUrl(placeId, room.code);
+                        log("server says: room " + room.code + (room.host ? " (you are the host)" : " (join it)"));
 
                         if (room.host) {
-                            await hostFlow(placeId, room.code);
+                            await hostFlow(room.code);
                             return;
                         }
 
-                        ovShow("Joining room " + room.code + "...", false, false);
                         var result = await tryJoin(room.code);
-                        if (result === "joined") { watchMap(); return; } // дальше хост сам пришлёт карту, игра стартует
-                        if (result === "full") { exclude = room.code; urlCode = ""; continue; }
-                        ovShow("Waiting for the room host... (" + (attempt + 1) + "/16)", false, false);
-                        await sleep(4000); // хост мог упасть: когда комната устареет, сервер отдаст её новому хосту
+                        if (result === "joined") {
+                            var w = await waitStart();
+                            if (w === "started") { return; }
+                            log("join did not finish:", w);
+                            if (w === "stalled") { origLeave("The map transfer stalled.", true); }
+                            await sleep(1500);
+                            continue;
+                        }
+                        if (result === "full") { log("room is full, looking for another"); exclude = room.code; urlCode = ""; continue; }
+                        log("could not connect (try " + (attempt + 1) + "/16), waiting...");
+                        await sleep(4000);
                     }
-                    ovShow("Could not join the room. The host may have left. Press the button to try again.", true, true);
+                    fail("Could not join the room. The host may have left. Reload the page to try again.");
                 }
                 autoStart().catch(function (e) { fail((e && e.message) || "The game could not be started."); });
             })();
