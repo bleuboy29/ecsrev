@@ -77,7 +77,7 @@ const css = `
 .desk .dk-table .btn.light{padding:4px 12px;font-size:12px;color:#444;background:#f6f7f8}
 .adm pre{margin:0;font:16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
 `;
-const TABS = [['users', 'Users'], ['codes', 'Codes'], ['rewards', 'Rewards'], ['reports', 'Reports'], ['alts', 'Alts'], ['tx', 'Transactions'], ['chat', 'Chat logs'], ['catalog', 'Catalog'], ['games', 'Games'], ['system', 'System'], ['security', 'Security']];
+const TABS = [['users', 'Users'], ['codes', 'Codes'], ['rewards', 'Rewards'], ['reports', 'Reports'], ['alts', 'Alts'], ['tx', 'Transactions'], ['catalog', 'Catalog'], ['games', 'Games'], ['system', 'System'], ['security', 'Security']];
 const fmt = d => (d ? new Date(d).toLocaleDateString() : '-');
 const num = n => Number(n).toLocaleString();
 
@@ -300,48 +300,6 @@ function Transactions({ data }) {
   </>;
 }
 
-function ChatLogs({ data }) {
-  const [rows, setRows] = useState(data.rows);
-  const [f, setF] = useState({ text: '', name: '', room: '', limit: '100' });
-  const [days, setDays] = useState('30');
-  async function search(next = f) {
-    const r = await fetch('/api/panel?' + new URLSearchParams({ tab: 'chat', ...next }));
-    const d = await r.json().catch(() => ({}));
-    if (r.ok) setRows(d.rows);
-  }
-  const set = k => e => setF({ ...f, [k]: e.target.value });
-  return <>
-    <h1>Chat logs</h1>
-    <Card title='Search'>
-      <div className='row'>
-        <div><label>Message contains</label><input value={f.text} onChange={set('text')} onKeyDown={e => e.key === 'Enter' && search()} /></div>
-        <div><label>Player name</label><input value={f.name} onChange={set('name')} onKeyDown={e => e.key === 'Enter' && search()} /></div>
-        <div><label>Room code</label><input value={f.room} maxLength={6} onChange={set('room')} onKeyDown={e => e.key === 'Enter' && search()} /></div>
-        <div><label>Limit</label><select value={f.limit} onChange={set('limit')}><option>50</option><option>100</option><option>200</option></select></div>
-      </div>
-      <button className='btn' onClick={() => search()}>Search</button>
-    </Card>
-    <Card title='Messages'>
-      {!rows.length ? <p className='muted'>No messages.</p> : <table><thead><tr>{['Time', 'Room', 'Name', 'Message', 'IP hash'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map(m => <tr key={m.id}>
-          <td>{new Date(m.created_at).toLocaleString()}</td><td>{m.room || '-'}</td>
-          <td><a onClick={() => { const n = { ...f, name: m.name }; setF(n); search(n); }}>{m.name}</a></td>
-          <td style={{ whiteSpace: 'normal', maxWidth: 480 }}>{m.text}</td><td><code>{m.ip_hash}</code></td></tr>)}</tbody></table>}
-    </Card>
-    <Card title='Delete old logs'>
-      <label>Delete messages older than (days)</label>
-      <input type='number' value={days} onChange={e => setDays(e.target.value)} />
-      <button className='btn red' onClick={async () => {
-        if (!window.confirm('Delete all messages older than ' + days + ' days?')) return;
-        const r = await fetch('/api/panel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'purge_chat', days }) });
-        const d = await r.json().catch(() => ({}));
-        alert(r.ok ? 'Deleted: ' + d.count : d.error || 'Error');
-        search();
-      }}>Delete</button>
-    </Card>
-  </>;
-}
-
 function Reports({ data, reload }) {
   const [open, setOpen] = useState(null);
   const [pun, setPun] = useState('none');
@@ -395,6 +353,43 @@ function Codes({ data, reload }) {
   </>;
 }
 
+function ImportPackage({ reload }) {
+  const [f, setF] = useState({ name: '', price: '0' });
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+
+  async function send() {
+    if (!file) return alert('Choose a .rbxm file');
+    setBusy(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      const r = await fetch('/api/panel', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create_package', name: f.name, price: f.price, filename: file.name, data: btoa(bin) }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) alert(d.error || 'Error (the file may be too big, limit is about 3 MB)');
+      else { setResult(d.summary); reload(); }
+    } finally { setBusy(false); }
+  }
+  const s = result;
+  return <Card title='Import package (.rbxm)'>
+    <div className='row'>
+      <div><label>Name</label><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div>
+      <div><label>Price (Robux)</label><input type='number' value={f.price} onChange={e => setF({ ...f, price: e.target.value })} /></div>
+    </div>
+    <label>File (.rbxm or .rbxmx, up to 3 MB)</label>
+    <input type='file' accept='.rbxm,.rbxmx' onChange={e => setFile(e.target.files[0] || null)} />
+    <button className='btn' disabled={busy} onClick={send}>{busy ? 'Importing...' : 'Import package'}</button>
+    <p className='muted'>Only upload files you made or have the right to use.</p>
+    {s && <div>
+      <p><b>Imported:</b> {s.count} objects ({s.format}). Humanoid: {s.humanoid ? 'yes' : 'no'} · R6 body parts: {s.r6 ? 'all 6' : 'incomplete'} · R15: {s.r15 ? 'yes' : 'no'} · Shirt: {s.shirt ? 'yes' : 'no'} · Pants: {s.pants ? 'yes' : 'no'} · Accessories: {s.accessories}</p>
+      <pre>{s.names.join('\n')}</pre>
+    </div>}
+  </Card>;
+}
+
 function Catalog({ data, reload }) {
   const [f, setF] = useState({ name: '', type: 'Hat', price: '0' });
   return <>
@@ -407,9 +402,10 @@ function Catalog({ data, reload }) {
       </div>
       <button className='btn' onClick={async () => { if (await call({ action: 'create_item', ...f })) { setF({ ...f, name: '' }); reload(); } }}>Create item</button>
     </Card>
+    <ImportPackage reload={reload} />
     <Card title='Items'>
       {!data.items.length ? <p className='muted'>No items.</p> : <table><thead><tr>{['#', 'Name', 'Type', 'Price', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-        <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td>{i.name}</td><td>{i.type}</td><td>R${num(i.price)}</td>
+        <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td>{i.name}</td><td>{i.type}{i.summary && <> <span className='muted'>({i.summary.count} objects, {Math.round(i.size / 1024)} KB)</span> <a href={'/api/package?id=' + i.id}>file</a></>}</td><td>R${num(i.price)}</td>
           <td><button className='btn light' onClick={async () => { const p = window.prompt('New price for ' + i.name, i.price); if (p !== null && await call({ action: 'update_item', id: i.id, price: p })) reload(); }}>Price</button> <button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
     </Card>
   </>;
@@ -431,7 +427,7 @@ function Security({ data }) {
 
 const GROUPS = [
   ['User Admin', [['users', 'Find user'], ['create', 'Create user'], ['alts', 'Scan for alts'], ['tx', 'User transactions']]],
-  ['Moderation', [['reports', 'Reports'], ['chat', 'Chat logs'], ['security', 'Admin log']]],
+  ['Moderation', [['reports', 'Reports'], ['security', 'Admin log']]],
   ['Billing', [['rewards', 'Mass reward'], ['codes', 'Promo codes']]],
   ['Asset', [['catalog', 'Find / create item']]],
   ['Other', [['games', 'Games'], ['system', 'System']]],
@@ -470,7 +466,7 @@ export default function Admin() {
     const p = { data, reload: () => load(tab) };
     body = tab === 'users' ? <Users {...p} filter={filter} setFilter={setFilter} wide={wide} />
       : tab === 'create' ? <CreateUser reload={p.reload} />
-      : tab === 'rewards' ? <MassReward {...p} /> : tab === 'alts' ? <Alts {...p} /> : tab === 'tx' ? <Transactions {...p} /> : tab === 'chat' ? <ChatLogs {...p} />
+      : tab === 'rewards' ? <MassReward {...p} /> : tab === 'alts' ? <Alts {...p} /> : tab === 'tx' ? <Transactions {...p} />
       : tab === 'reports' ? <Reports {...p} /> : tab === 'codes' ? <Codes {...p} />
       : tab === 'catalog' ? <Catalog {...p} /> : tab === 'system' ? <System {...p} />
       : tab === 'security' ? <Security {...p} />
