@@ -191,6 +191,12 @@ public class GamesControllerV1 : ControllerBase
         };
     }
 
+    [HttpPost("games/{placeId:long}/browser-visit")]
+    public async Task BrowserVisit(long placeId)
+    {
+        await services.gameServer.OnBrowserVisit(safeUserSession.userId, placeId);
+    }
+
     [HttpPatch("games/{universeId:long}/user-votes")]
     public async Task VoteOnUniverse(long universeId, [Required, FromBody] VoteRequest request)
     {
