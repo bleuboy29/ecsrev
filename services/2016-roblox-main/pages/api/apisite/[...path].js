@@ -534,6 +534,23 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, bonus: r.bonus });
     }
 
+    // выбор членства на странице /internal/membership: 0 нет, 1 BC, 3 OBC, 4 Premium
+    if (req.method === 'POST' && route === 'premiumfeatures/v1/membership/set') {
+      if (!gameSession) return unauthorized();
+      const type = Number(req.body && req.body.type);
+      if (![0, 1, 3, 4].includes(type))
+        return res.status(400).json({ errors: [{ code: 400, message: 'Invalid membership' }] });
+      if (type === 0) {
+        await pool.query('delete from public.user_membership where user_id = $1', [meId]);
+      } else {
+        await pool.query(
+          `insert into public.user_membership (user_id, membership_type, expires_at) values ($1, $2, null)
+           on conflict (user_id) do update set membership_type = excluded.membership_type, expires_at = null, updated_at = now()`,
+          [meId, type]);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
     // заглушки
     if (req.method === 'GET') {
       for (const [re, body] of stubs) {
