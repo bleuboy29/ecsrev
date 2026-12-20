@@ -6841,6 +6841,18 @@ step(dt);updateMultiplayer(dt);draw()})(last);
                     if (me && me.name) { name = me.name; }
                     document.getElementById("username").value = name;
                     log("player:", name, "| game:", placeId);
+                    if (me && me.name) {
+                        /* count this visit on the site (RCC never sees browser players) */
+                        (async function () {
+                            try {
+                                var u = "/api/apisite/games/v1/games/" + placeId + "/browser-visit";
+                                var r = await fetch(u, { method: "POST", credentials: "include" });
+                                if (r.status === 403 && r.headers.get("x-csrf-token")) {
+                                    await fetch(u, { method: "POST", credentials: "include", headers: { "x-csrf-token": r.headers.get("x-csrf-token") } });
+                                }
+                            } catch (e) { log("visit count failed:", e && e.message); }
+                        })();
+                    }
 
                     var exclude = "";
                     for (var attempt = 0; attempt < 16; attempt++) {
