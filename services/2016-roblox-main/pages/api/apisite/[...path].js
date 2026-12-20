@@ -198,6 +198,7 @@ export default async function handler(req, res) {
           name: g.name,
           description: g.description,
           rootPlace: { id: Number(g.root_asset_id), type: 'Place' },
+          isPublic: !!g.is_public,
           created: g.created_at,
           updated: g.updated_at,
         })),
