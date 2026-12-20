@@ -798,7 +798,7 @@
                     return o
                 }
                 ;
-                const HELP = new Set('IntValue NumberValue StringValue BoolValue ObjectValue Color3Value Vector3Value BrickColorValue CFrameValue RemoteEvent RemoteFunction BindableEvent BindableFunction Configuration ClickDetector ProximityPrompt Tool Humanoid Sound BlockMesh SpecialMesh CylinderMesh FileMesh Shirt Pants ShirtGraphic'.split(' '));
+                const HELP = new Set('IntValue NumberValue StringValue BoolValue ObjectValue Color3Value Vector3Value BrickColorValue CFrameValue RemoteEvent RemoteFunction BindableEvent BindableFunction Configuration ClickDetector ProximityPrompt Tool Humanoid Sound BodyPosition BodyVelocity BodyGyro BodyForce BodyAngularVelocity BodyThrust BlockMesh SpecialMesh CylinderMesh FileMesh Shirt Pants ShirtGraphic'.split(' '));
                 const tick = () => new Promise(r => setTimeout(r));
                 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                 const unesc = s => s.replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -2239,7 +2239,7 @@ local function newsig()
   end
   return s
 end
-RunService={Heartbeat=newsig(),Stepped=newsig(),RenderStepped=newsig(),IsServer=function() return true end,IsClient=function() return true end}
+RunService={BindToRenderStep=function(_,n,p,f) __RBS=__RBS or {} if __RBS[n] then __RBS[n]:Disconnect() end __RBS[n]=RunService.RenderStepped:Connect(function(dt) f(dt) end) end,UnbindFromRenderStep=function(_,n) if __RBS and __RBS[n] then __RBS[n]:Disconnect() __RBS[n]=nil end end,Heartbeat=newsig(),Stepped=newsig(),RenderStepped=newsig(),IsServer=function() return true end,IsClient=function() return true end}
 function __tick(dt)
   if #pend>0 then local pp=pend pend={} for _,e in ipairs(pp) do co_run(e[1],table.unpack(e[2],1,e[2].n)) end end
   local t0=__now()
@@ -2259,7 +2259,7 @@ function __tick(dt)
 end
 function __fire(id,name,a,raw) local t=sigs[id] local s=t and t[name] if s then if raw then s:Fire(a) else s:Fire(a and inst(a)) end end end
 
-local SIG={Touched=1,TouchEnded=1,Changed=1,ChildAdded=1,ChildRemoved=1,DescendantAdded=1,Destroying=1,PlayerAdded=1,PlayerRemoving=1,CharacterAdded=1,Died=1,MouseButton1Click=1,Triggered=1,Activated=1,HealthChanged=1,Event=1,OnServerEvent=1,OnClientEvent=1,Chatted=1,Equipped=1,Unequipped=1,MouseClick=1,Stopped=1,MouseButton1Down=1,MouseButton1Up=1,MouseButton2Click=1,MouseEnter=1,MouseLeave=1,FocusLost=1,Focused=1}
+local SIG={AncestryChanged=1,Ended=1,Played=1,Paused=1,Loaded=1,Touched=1,TouchEnded=1,Changed=1,ChildAdded=1,ChildRemoved=1,DescendantAdded=1,Destroying=1,PlayerAdded=1,PlayerRemoving=1,CharacterAdded=1,Died=1,MouseButton1Click=1,Triggered=1,Activated=1,HealthChanged=1,Event=1,OnServerEvent=1,OnClientEvent=1,Chatted=1,Equipped=1,Unequipped=1,MouseClick=1,Stopped=1,MouseButton1Down=1,MouseButton1Up=1,MouseButton2Click=1,MouseEnter=1,MouseLeave=1,FocusLost=1,Focused=1}
 local function sig(id,k) local t=sigs[id] if not t then t={} sigs[id]=t end local s=t[k] if not s then s=newsig() t[k]=s if k=='Touched' then __listen(id) end end return s end
 local cbs,AT={},{}
 local M={}
@@ -2348,6 +2348,7 @@ I.__index=function(o,k)
   elseif k=='Velocity' or k=='RotVelocity' or k=='AssemblyLinearVelocity' or k=='AssemblyAngularVelocity' then return v3(0,0,0)
   elseif k=='CurrentCamera' then return M.FindFirstChildOfClass(o,'Camera')
   end
+  if k=='TargetPoint' and TPGET then return TPGET() end
   local v,ok=__get(id,k)
   if ok then return v end
   local c=M.FindFirstChild(o,k)
@@ -2355,7 +2356,7 @@ I.__index=function(o,k)
   if M2[k] then return M2[k] end
   if id==0 then if SVC[k] then return SVC[k] end if SVCN[k] then return inst(__svc(k)) end end
   if SIG[k] then return sig(id,k) end
-  if type(k)=='string' and k:match('^%u') then local _,cn=__info(id) local key=tostring(cn)..'.'..k if not MISS[key] then MISS[key]=1 __log('[MISSING] '..key) end end
+  if type(k)=='string' and k:match('^%u') and k~='XS' and k~='V2' and k~='R' and k~='G' and k~='B' then local _,cn=__info(id) local key=tostring(cn)..'.'..k if not MISS[key] then MISS[key]=1 __log('[MISSING] '..key) end end
 end
 I.__newindex=function(o,k,v)
   local id=o.__id
@@ -2436,6 +2437,7 @@ function __iter(t) if type(t)=='table' and not getmetatable(t) then if #t>0 then
 local held={}
 local MOUSE={Button1Down=newsig(),Button1Up=newsig(),KeyDown=newsig(),Move=newsig(),Hit=cf(0,0,0),X=0,Y=0}
 local UIS={InputBegan=newsig(),InputEnded=newsig(),IsKeyDown=function(_,k) return held[k] or false end,IsMouseButtonPressed=function(_,b) return held[b] or false end,MouseEnabled=true,KeyboardEnabled=true,TouchEnabled=false}
+TPGET=function() return MOUSE.Hit.Position end
 function M.GetMouse() return MOUSE end
 function __key(k,d,gp)
   local dn=d==1 held[k]=dn or nil
