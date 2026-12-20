@@ -36,7 +36,7 @@ export default function MembershipPage() {
   };
 
   return <div style={{ position: 'fixed', inset: 0, zIndex: 100000, background: '#212529', overflow: 'auto', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-    <div style={{ width: '100%', maxWidth: 442, padding: '0 16px', textAlign: 'center' }}>
+    <div style={{ width: '100%', maxWidth: 442, padding: '0 16px', textAlign: 'left', position: 'relative' }}>
       <h2 style={{ fontWeight: 500, fontSize: 28, marginBottom: 12 }}>Builders Club Membership</h2>
       {!auth.isPending && !auth.userId ? <p>Please log in first.</p> : <>
         <select
@@ -51,7 +51,7 @@ export default function MembershipPage() {
           disabled={busy}
           style={{ marginTop: 22, padding: '6px 12px', background: '#0d6efd', color: '#fff', border: 0, borderRadius: 4, fontSize: 14, cursor: 'pointer' }}
         >Submit Changes</button>
-        {msg && <p style={{ marginTop: 14, color: msg.ok ? '#6ddc8b' : '#ff6b6b' }}>{msg.text}</p>}
+        {msg && <p style={{ position: 'absolute', left: 16, top: '100%', marginTop: 14, color: msg.ok ? '#6ddc8b' : '#ff6b6b' }}>{msg.text}</p>}
       </>}
     </div>
   </div>;
