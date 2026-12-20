@@ -35,9 +35,9 @@ export default function MembershipPage() {
     setBusy(false);
   };
 
-  return <div style={{ position: 'fixed', inset: 0, zIndex: 100000, background: '#212529', overflow: 'auto', color: '#fff' }}>
-    <div style={{ maxWidth: 442, margin: '90px 0 0 90px' }}>
-      <h2 style={{ fontWeight: 500, fontSize: 28, marginBottom: 8 }}>Builders Club Membership</h2>
+  return <div style={{ position: 'fixed', inset: 0, zIndex: 100000, background: '#212529', overflow: 'auto', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ width: '100%', maxWidth: 442, padding: '0 16px', textAlign: 'center' }}>
+      <h2 style={{ fontWeight: 500, fontSize: 28, marginBottom: 12 }}>Builders Club Membership</h2>
       {!auth.isPending && !auth.userId ? <p>Please log in first.</p> : <>
         <select
           value={value}
