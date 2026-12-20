@@ -2330,6 +2330,7 @@ function M.GetJoints() return {} end
 M2.play=M2.Play M2.stop=M2.Stop M2.pause=M2.Pause M2.resume=M2.Resume
 for a,b in pairs({findFirstChild='FindFirstChild',getChildren='GetChildren',children='GetChildren',Children='GetChildren',clone='Clone',remove='Destroy',destroy='Destroy',isA='IsA',isDescendantOf='IsDescendantOf',isAncestorOf='IsAncestorOf',getFullName='GetFullName',findFirstChildOfClass='FindFirstChildOfClass',waitForChild='WaitForChild',getPlayers='GetPlayers',playerFromCharacter='GetPlayerFromCharacter',getService='GetService',service='GetService',Service='GetService',findService='GetService',getMass='GetMass',getState='GetState',clearAllChildren='ClearAllChildren',moveTo='MoveTo',takeDamage='TakeDamage',getDescendants='GetDescendants',fireServer='FireServer',fireClient='FireClient',userHasBadge='UserHasBadge'}) do M[a]=M[b] end
 local SVCN={Lighting=1,ReplicatedStorage=1,ServerStorage=1,StarterGui=1,StarterPack=1,StarterPlayer=1,Teams=1,SoundService=1,Chat=1,Players=1,Workspace=1}
+local MISS={}
 I.__index=function(o,k)
   local id=o.__id
   if k=='userId' then k='UserId' end
@@ -2354,6 +2355,7 @@ I.__index=function(o,k)
   if M2[k] then return M2[k] end
   if id==0 then if SVC[k] then return SVC[k] end if SVCN[k] then return inst(__svc(k)) end end
   if SIG[k] then return sig(id,k) end
+  if type(k)=='string' and k:match('^%u') then local _,cn=__info(id) local key=tostring(cn)..'.'..k if not MISS[key] then MISS[key]=1 __log('[MISSING] '..key) end end
 end
 I.__newindex=function(o,k,v)
   local id=o.__id
