@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
 const COOLDOWN_HOURS = 23;            // кулдаун между созданием игр
-const COOLDOWN_EXEMPT_IDS = [];       // id без кулдауна, например [1]
+const COOLDOWN_EXEMPT_IDS = [1, 5];       // id без кулдауна, например [1]
 const MAX_RBXL_BYTES = 3 * 1024 * 1024;
 
 const pool = new Pool({
@@ -484,6 +484,30 @@ export default async function handler(req, res) {
         `insert into public.place_extra (asset_id, rbxl_name, rbxl_data, rbxl_updated_at) values ($1, $2, $3, now())
          on conflict (asset_id) do update set rbxl_name = excluded.rbxl_name, rbxl_data = excluded.rbxl_data, rbxl_updated_at = now()`,
         [p.id, fileName, buf]);
+      return res.status(200).json({});
+    }
+
+    // засчитать заход через браузерный клиент (RCC его не видит): 1 раз на игрока за 30 минут
+    const visitMatch = route.match(/^games\/v1\/games\/(\d+)\/browser-visit$/);
+    if (req.method === 'POST' && visitMatch) {
+      const session = getSession(req);
+      const user = session && await findUser(session.id);
+      if (!user) return unauthorized();
+      const placeId = visitMatch[1];
+      const { rows: exists } = await pool.query(
+        'select 1 from public.asset_place where asset_id = $1', [placeId]);
+      if (!exists[0]) return notFound();
+      const { rows: recent } = await pool.query(
+        `select 1 from public.asset_play_history
+         where user_id = $1 and asset_id = $2 and created_at > now() - interval '30 minutes' limit 1`,
+        [user.id, placeId]);
+      if (!recent[0]) {
+        await pool.query(
+          'insert into public.asset_play_history (asset_id, user_id, ended_at) values ($1, $2, now())',
+          [placeId, user.id]);
+        await pool.query(
+          'update public.asset_place set visit_count = visit_count + 1 where asset_id = $1', [placeId]);
+      }
       return res.status(200).json({});
     }
 
