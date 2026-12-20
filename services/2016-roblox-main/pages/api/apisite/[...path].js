@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import jwt from 'jsonwebtoken';
+import { getTier, buyMembership } from '../../../lib/membership';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
@@ -520,12 +521,17 @@ export default async function handler(req, res) {
       return res.status(200).json({});
     }
 
-    // членство (Builders Club): 0 нет, 1 BC, 2 TBC, 3 OBC
+    // членство (Builders Club): 0 нет, 1 Classic, 2 Turbo, 3 Outrageous
     const memMatch = route.match(/^premiumfeatures\/v1\/users\/(\d+)\/validate-membership$/);
     if (req.method === 'GET' && memMatch) {
-      const { rows } = await pool.query(
-        'select membership_type from public.user_membership where user_id = $1', [memMatch[1]]);
-      return res.status(200).json(rows[0] ? Number(rows[0].membership_type) : false);
+      const tier = await getTier(pool, Number(memMatch[1]));
+      return res.status(200).json(tier || false);
+    }
+    if (req.method === 'POST' && route === 'premiumfeatures/v1/membership/purchase') {
+      if (!gameSession) return unauthorized();
+      const r = await buyMembership(pool, meId, Number(req.body && req.body.type));
+      if (r.status !== 200) return res.status(r.status).json({ errors: [{ code: r.status, message: r.message }] });
+      return res.status(200).json({ ok: true, bonus: r.bonus });
     }
 
     // заглушки
