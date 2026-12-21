@@ -1,7 +1,8 @@
 export default function handler(req, res) {
   res.status(200).json({
-    Valid: true,
-    Success: true,
-    appVersion: 'AppAndroidV2.214.64227',
+    data: {
+      UpgradeAction: 'None',
+      DownloadUrl: 'https://syntax0ne.vercel.app/download',
+    },
   });
 }
