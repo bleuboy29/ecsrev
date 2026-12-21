@@ -210,6 +210,13 @@ button:focus,button:focus-visible,[role=button]:focus,.tb i:focus,#mnu *:focus{o
 @media (max-width:900px),(pointer:coarse){#dc-p{--lf:1;width:min(calc(100vw - 32px),420px);max-height:calc(100vh - 24px);overflow:auto}#dc-m{font-size:17px;line-height:22px}#dc-b{height:48px;font-size:18px}}
 @keyframes dc-pop{from{transform:scale(0)}to{transform:scale(1)}}
 </style>
+<style id="syntax-lb">
+#lb{display:flex!important;top:var(--lbtop,52px)!important;color:#fff!important;font-weight:700!important}
+#lb[style*="display: none"]{display:none!important}
+#mplb{top:calc(var(--lbtop,52px) + var(--s)*36px)!important}
+#mplb div{color:#bdbdbd!important;font-weight:500!important}
+#lb.mpl2{border-radius:calc(var(--s)*2px) calc(var(--s)*2px) 0 0}
+</style>
 <style id="syntax-hide">.sr[data-n="Character"],.sr[data-n="Load Map"],.sr[data-n="Multiplayer"]{display:none!important}</style>
 </head>
 <body>
@@ -929,7 +936,7 @@ function lsUpdate(str){
   if(!str){ if(el) el.style.display = 'none'; return; }
   if(!el){
     el = document.createElement('div'); el.id = 'lsb';
-    el.style.cssText = 'position:fixed;right:8px;top:44px;z-index:3;min-width:140px;background:rgba(25,27,29,.55);color:#fff;font:700 14px "Source Sans 3","Source Sans Pro",system-ui,sans-serif;border-radius:3px;overflow:hidden;pointer-events:none;user-select:none';
+    el.style.cssText = 'position:fixed;right:8px;top:140px;z-index:3;min-width:140px;background:rgba(25,27,29,.55);color:#fff;font:700 14px "Source Sans 3","Source Sans Pro",system-ui,sans-serif;border-radius:3px;overflow:hidden;pointer-events:none;user-select:none';
     document.body.appendChild(el);
   }
   var rows = String(str).split('\n').map(function(l){ return l.split('\t'); });
@@ -3474,6 +3481,18 @@ if(cv){ cv.addEventListener('pointerdown',e=>{ if(e.button===0&&window.RBXL) RBX
 
 <script id="site-integration">
 /* ===== Syntax site integration: nickname, game name/author, rooms, hosting/joining, visit counter ===== */
+/* keep the player list and the leaderstats panel right under the top bar / health bar */
+function placeLB() {
+  var d = document.querySelector('.r19dock') || document.querySelector('.r19player');
+  if (!d) return;
+  var top = Math.round(d.getBoundingClientRect().bottom) + 4;
+  document.documentElement.style.setProperty('--lbtop', top + 'px');
+  var bottom = top, lb = document.getElementById('lb'), mp = document.getElementById('mplb');
+  if (lb && getComputedStyle(lb).display !== 'none') bottom = Math.max(bottom, lb.getBoundingClientRect().bottom);
+  if (mp && mp.style.display !== 'none' && mp.children.length) bottom = Math.max(bottom, mp.getBoundingClientRect().bottom);
+  var ls = document.getElementById('lsb'); if (ls) ls.style.top = (bottom + 6) + 'px';
+}
+setInterval(placeLB, 250); addEventListener('resize', placeLB);
 function setNick(n) {
   window.__NICK = n;
   document.querySelectorAll('.r19player b').forEach(function (b) { if (b.textContent !== n) b.textContent = n; });
