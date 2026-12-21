@@ -45,6 +45,7 @@ module.exports = {
       { source: '/Game/PlaceLauncher.ashx', destination: '/api/game/placelauncher' },
       { source: '/Game/Join.ashx', destination: '/api/game/join' },
       { source: '/Setting/QuietGet/AndroidAppSettings', destination: '/api/settings/androidappsettings' },
+      { source: '/v2/settings/application/AndroidApp', destination: '/api/v2/settings/application/AndroidApp' },
     ];
   },
   webpack: (config, { buildId, dev, isServer, defaultLoaders, webpack }) => {
