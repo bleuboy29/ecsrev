@@ -317,7 +317,7 @@ var LOADING_TIME = 0;
 (function(){
   try{ var q=new URLSearchParams(location.search).get('loadingtime'); if(q!==null && q!=='' && !isNaN(+q) && +q>=0) LOADING_TIME=+q; }catch(e){}
   var LS=document.getElementById('ls'), fill=document.getElementById('ls-fill');
-  var AS=/\/games\/\d+\/BrowserClient\/start/i.test(location.pathname)||/[?&]placeId=\d+/.test(location.search);
+  var AS=/\/games\/\d+\/BrowserClient2019\/start/i.test(location.pathname)||/[?&]placeId=\d+/.test(location.search);
   window.__AUTOSTART=AS; window.__HOLD_LS=AS;
   if(AS){ var _t=LS.querySelector('#ls-t'), _b=LS.querySelector('#ls-by'); if(_t) _t.textContent=''; if(_b) _b.textContent=''; }
   window.__LSC=LS.cloneNode(true);
@@ -3499,21 +3499,22 @@ function parseRigRbxm(buf){
 })();
 
 (function () {
-  var m = location.pathname.match(/\/games\/(\d+)\/BrowserClient\/start(?:\/([A-Za-z0-9]{6}))?/i);
+  var m = location.pathname.match(/\/games\/(\d+)\/BrowserClient2019\/start(?:\/([A-Za-z0-9]{6}))?/i);
   var placeId = m ? m[1] : (new URLSearchParams(location.search).get('placeId') || '').replace(/\D/g, '');
   if (!placeId) return; /* opened as a plain file: normal client with the menu */
   var urlCode = m && m[2] ? m[2].toUpperCase() : '';
+  var RID = Number(placeId) + 1000000000; /* rooms of the 2019 client are separate from the 2015 client */
   var ROOM = '/api/room', name = 'Guest' + (1000 + Math.floor(Math.random() * 9000)), fileName = 'place.rbxl', beat = null;
   function log() { try { console.log.apply(console, ['[room]'].concat([].slice.call(arguments))); } catch (e) {} }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function jget(u) { return fetch(u, { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
   function roomAsk(p) { return fetch(ROOM + '?' + new URLSearchParams(p).toString(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
   function roomBeat(code, extra) {
-    var body = { placeId: Number(placeId), code: code };
+    var body = { placeId: RID, code: code };
     for (var k in (extra || {})) body[k] = extra[k];
     return fetch(ROOM, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(function () {});
   }
-  function setUrl(code) { try { history.replaceState(null, '', '/games/' + placeId + '/BrowserClient/start/' + code); } catch (e) {} }
+  function setUrl(code) { try { history.replaceState(null, '', '/games/' + placeId + '/BrowserClient2019/start/' + code); } catch (e) {} }
   function fail(msg) {
     log('FATAL:', msg);
     var o = document.createElement('div'); o.id = 'dc'; o.setAttribute('role', 'alertdialog');
@@ -3587,7 +3588,7 @@ function parseRigRbxm(buf){
 
     var exclude = '';
     for (var attempt = 0; attempt < 16; attempt++) {
-      var params = { placeId: placeId };
+      var params = { placeId: RID };
       if (urlCode) params.code = urlCode;
       if (exclude) params.exclude = exclude;
       var room = await roomAsk(params);
@@ -3618,7 +3619,7 @@ function parseRigRbxm(buf){
   }
 
   addEventListener('pagehide', function () {
-    try { var i = window.__mp.info(); if (i.mode === 'host') navigator.sendBeacon(ROOM, new Blob([JSON.stringify({ placeId: Number(placeId), code: i.code, action: 'close' })], { type: 'application/json' })); } catch (e) {}
+    try { var i = window.__mp.info(); if (i.mode === 'host') navigator.sendBeacon(ROOM, new Blob([JSON.stringify({ placeId: RID, code: i.code, action: 'close' })], { type: 'application/json' })); } catch (e) {}
   });
   main().catch(function (e) { fail((e && e.message) || 'The game could not be started.'); });
 })();
