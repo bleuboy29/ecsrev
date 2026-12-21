@@ -37,6 +37,7 @@ module.exports = {
       { source: '/mobileapi/logout', destination: '/api/mobileapi/logout' },
       { source: '/users/account-info', destination: '/api/users/account-info' },
       { source: '/my/account/json', destination: '/api/my/account/json' },
+      { source: '/my/balance', destination: '/api/my/balance' },
       { source: '/device/initialize', destination: '/api/device/initialize' },
       { source: '/sponsoredpage/list-json', destination: '/api/sponsoredpage/list-json' },
       { source: '/Game/PlaceLauncher.ashx', destination: '/api/game/placelauncher' },
