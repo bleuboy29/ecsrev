@@ -3718,5 +3718,19 @@ function setNick(n) {
   }, 300);
 })();
 </script>
+<script id="syntax-recent">
+/* remember opened games for "Continue Playing" on the home page */
+(function(){
+  try{
+    var path = location.pathname;
+    try{ path = window.top.location.pathname; }catch(e){}
+    var m = /\/games\/(\d+)\//.exec(path); if(!m) return;
+    var id = Number(m[1]), list = [];
+    try{ list = JSON.parse(localStorage.getItem('sx_recent')) || []; }catch(e){}
+    list = [id].concat(list.filter(function(x){ return x !== id; })).slice(0, 12);
+    localStorage.setItem('sx_recent', JSON.stringify(list));
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
