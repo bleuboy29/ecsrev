@@ -32,32 +32,31 @@ export default async function handler(req, res) {
 
     res.setHeader('Set-Cookie', `.ROBLOSECURITY=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
 
-    // UserInfo — объект, который читает onLoginAfterApiLogin
+    // ТОЧНЫЕ поля, которые читает onLoginAfterMobileApiLogin (CamelCase!)
     const userInfo = {
-      // CamelCase (как ждёт onLoginAfterApiLogin: UserID / userId)
-      UserID: Number(user.id),
+      UserName: user.username,       // getString("UserName")
+      RobuxBalance: 0,               // getInt("RobuxBalance")
+      TicketsBalance: 0,             // getInt("TicketsBalance")
+      IsAnyBuildersClubMember: false, // getBoolean("IsAnyBuildersClubMember")
+      ThumbnailUrl: '',              // getString("ThumbnailUrl")
+      UserID: Number(user.id),       // getInt("UserID")
+
+      // на всякий случай дублируем в нижнем регистре и с другими вариантами:
       userId: Number(user.id),
       Username: user.username,
       DisplayName: user.username,
-      RobuxBalance: 0,
-      TicketsBalance: 0,
-      ThumbnailUrl: '',
-      IsAnyBuildersClubMember: false,
-      IsPremium: false,
-      // нижний регистр (как ждёт SharedPreferences)
       userid: Number(user.id),
       username: user.username,
       robux: 0,
       tickets: 0,
       thumbnail: '',
       builders_club: false,
+      IsPremium: false,
     };
 
     return res.status(200).json({
       Status: 'OK',
-      // всё в корне (на случай, если UserInfo нет — APK берёт весь ответ)
       ...userInfo,
-      // и вложенный UserInfo (как ждёт onLoginAfterApiLogin)
       UserInfo: userInfo,
       User: userInfo,
       user: userInfo,
