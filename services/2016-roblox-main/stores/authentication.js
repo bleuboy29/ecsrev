@@ -21,6 +21,7 @@ const AuthenticationStore = createContainer(() => {
   })
 
   useEffect(() => {
+    // Пытаемся получить инфу о юзере (session / .ROBLOSECURITY)
     getMyInfo().then(result => {
       if (typeof result === 'string') {
         throw new Error('Unexpected Response');
@@ -31,9 +32,36 @@ const AuthenticationStore = createContainer(() => {
       setIsAuthenticated(true);
       setIsPending(false);
     }).catch(e => {
-      setIsPending(false);
+      // session (JWT) не сработал — пробуем .ROBLOSECURITY (WebView)
+      checkRoblosecurity().then(ok => {
+        if (ok) {
+          setIsPending(false);
+        } else {
+          setIsPending(false);
+        }
+      });
     });
   }, []);
+
+  // Проверка .ROBLOSECURITY через API
+  const checkRoblosecurity = async () => {
+    try {
+      const res = await fetch('/api/auth/check-roblosecurity', {
+        credentials: 'include', // важно — кука .ROBLOSECURITY отправится
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data && data.UserID) {
+        setUserId(data.UserID);
+        setUsername(data.Username);
+        setIsAuthenticated(true);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (!userId) return;
