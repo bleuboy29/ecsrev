@@ -6,6 +6,7 @@ import AuthenticationStore from "../../stores/authentication";
 import AdSkyscraper from "../ad/adSkyscraper"
 import useCardStyles from "../userProfile/styles/card";
 import DashboardStore from "./stores/dashboardStore";
+import GameSections from "./gameSections";
 
 const useStyles = createUseStyles({
   container: {
@@ -77,9 +78,6 @@ const useStyles = createUseStyles({
       boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.25)',
     },
   },
-  card: {
-    boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
-  },
   friendsCard: {
     background: 'white',
     boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
@@ -118,8 +116,6 @@ const useStyles = createUseStyles({
     background: '#e3e3e3',
   },
 });
-
-const categories = ['Continue Playing', 'Recommended'];
 
 const MyDashboard = props => {
   const s = useStyles();
@@ -188,13 +184,7 @@ const MyDashboard = props => {
           </div>
         </div>
 
-        {categories.map(title => <div className='mt-4' key={title}>
-          <div className={s.sectionHeader}>
-            <h3 className={s.subHeader}>{title}</h3>
-            <a className={s.seeAll} href='/games'>See All</a>
-          </div>
-          <div className={'card p-3 ' + s.card}>No games yet</div>
-        </div>)}
+        <GameSections />
 
         <div className='row mt-4'>
           <div className='col-12 col-md-6'>
