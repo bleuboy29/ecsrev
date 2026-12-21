@@ -32,8 +32,19 @@ export default async function handler(req, res) {
 
     res.setHeader('Set-Cookie', `.ROBLOSECURITY=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
 
-    // Поля в нижнем регистре — как ждёт SessionManager
-    const userObj = {
+    // UserInfo — объект, который читает onLoginAfterApiLogin
+    const userInfo = {
+      // CamelCase (как ждёт onLoginAfterApiLogin: UserID / userId)
+      UserID: Number(user.id),
+      userId: Number(user.id),
+      Username: user.username,
+      DisplayName: user.username,
+      RobuxBalance: 0,
+      TicketsBalance: 0,
+      ThumbnailUrl: '',
+      IsAnyBuildersClubMember: false,
+      IsPremium: false,
+      // нижний регистр (как ждёт SharedPreferences)
       userid: Number(user.id),
       username: user.username,
       robux: 0,
@@ -44,21 +55,12 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       Status: 'OK',
-      // главное — эти поля:
-      ...userObj,
-      // на всякий случай дублируем в CamelCase (старые версии):
-      UserID: Number(user.id),
-      Username: user.username,
-      DisplayName: user.username,
-      RobuxBalance: 0,
-      TicketsBalance: 0,
-      IsAnyBuildersClubMember: false,
-      ThumbnailUrl: '',
-      IsPremium: false,
-      // и вложенные варианты:
-      User: userObj,
-      user: userObj,
-      UserInfo: userObj,
+      // всё в корне (на случай, если UserInfo нет — APK берёт весь ответ)
+      ...userInfo,
+      // и вложенный UserInfo (как ждёт onLoginAfterApiLogin)
+      UserInfo: userInfo,
+      User: userInfo,
+      user: userInfo,
     });
   } catch (e) {
     console.error(e);
