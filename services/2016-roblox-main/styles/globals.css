@@ -118,3 +118,15 @@ img[alt="Syntax"] {
 	object-fit: cover;
 	content: url("/img/bacon.png");
 }
+
+/* === Скрыть навбар сайта в WebView Roblox Android App === */
+body.webview-roblox nav.navbar,
+body.webview-roblox .navbar-wrapper-main,
+body.webview-roblox .navbar {
+	display: none !important;
+}
+
+/* Скрыть ещё и отступ/пустое место под навбаром (если есть) */
+body.webview-roblox .navbar-wrapper-main + * {
+	margin-top: 0 !important;
+}
