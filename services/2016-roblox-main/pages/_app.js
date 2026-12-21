@@ -57,6 +57,16 @@ function RobloxApp({ Component, pageProps }) {
     }
   }, [pageProps]);
 
+  // Скрыть навбар сайта в WebView Roblox Android App
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.userAgent) {
+      const ua = navigator.userAgent;
+      if (ua.includes('ROBLOX Android App') || ua.includes('Roblox')) {
+        document.body.classList.add('webview-roblox');
+      }
+    }
+  }, []);
+
   return <div>
     <Head>
       <link rel="preconnect" href="https://fonts.googleapis.com" />
