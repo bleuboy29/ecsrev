@@ -2354,7 +2354,7 @@ function chatCmd(t){
   return false;
 }
 ci.addEventListener('keydown', e => {
-  if(e.key==='Enter'){ const t = ci.value.trim(); if(t && !chatCmd(t)){ say(window.MP && MP.shown ? MP.shown() : 'Player', t); if(window.MP) MP.chat(t); } ci.value = ''; ci.blur(); }
+  if(e.key==='Enter'){ const t = ci.value.trim(); if(t && !chatCmd(t)){ say(window.MP && MP.shown ? MP.shown() : 'Player', t); if(window.bubbleSay) window.bubbleSay(char, t, 5.55); if(window.MP) MP.chat(t); } ci.value = ''; ci.blur(); }
   else if(e.key==='Escape') ci.blur();
 });
 
@@ -3059,6 +3059,74 @@ function tagUpd(tg, dt, f, name){
   const k = 2*Math.tan(cam.fov*Math.PI/360)/innerHeight*(TAG_EM/24)/2;
   tg.scale.set(TGW*k, TGH*k, 1);
 }
+/* ===== chat bubbles above the head: 10 s, then a smooth fade ===== */
+const BUB_LIFE = 10, BUB_FADE = 1.5, BUB_WPP = 1/32, BUBS = [];
+function bubbleLines(g, text, maxW){
+  const words = text.split(/\s+/), lines = []; let cur = '';
+  for(const w of words){
+    const t = cur ? cur+' '+w : w;
+    if(g.measureText(t).width <= maxW){ cur = t; continue; }
+    if(cur) lines.push(cur);
+    cur = w;
+    while(g.measureText(cur).width > maxW){ let k = cur.length; while(k>1 && g.measureText(cur.slice(0,k)).width > maxW) k--; lines.push(cur.slice(0,k)); cur = cur.slice(k); }
+  }
+  if(cur) lines.push(cur);
+  return lines.slice(0,6);
+}
+function mkBubble(text){
+  const S = 3, FS = 18, LH = 21, PX = 33, PY = 8, MAXW = 290, TAIL = 14, FONT = '400 '+FS+'px "Source Sans Pro","Source Sans 3",sans-serif';
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = FONT;
+  const lines = bubbleLines(g, text, MAXW);
+  let tw = 0; for(const l of lines) tw = Math.max(tw, g.measureText(l).width);
+  const w = Math.ceil(tw)+PX*2, h = lines.length*LH+PY*2, H = h+TAIL;
+  c.width = w*S; c.height = H*S; g.scale(S,S);
+  g.font = FONT; g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.fillStyle = 'rgba(230,230,230,.98)';
+  rrect(g, 0, 0, w, h, 6); g.fill();
+  g.beginPath(); g.moveTo(w/2-14, h-.5); g.lineTo(w/2, h+TAIL); g.lineTo(w/2+14, h-.5); g.closePath(); g.fill();
+  g.fillStyle = '#393b3d';
+  lines.forEach((l,i) => g.fillText(l, w/2, PY+LH*i+LH/2+.5));
+  const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  sp.center.set(.5, 0); sp.renderOrder = 5; sp.userData.w = w; sp.userData.h = H;
+  return sp;
+}
+function disposeBubble(o, obj){ try{ obj.remove(o.sp); o.sp.material.map.dispose(); o.sp.material.dispose(); }catch(e){} }
+function bubbleSay(obj, text, baseY){
+  try{
+    if(!obj || !text) return; text = String(text).trim(); if(!text) return;
+    const sp = mkBubble(text); obj.add(sp);
+    const list = obj.userData.__bub || (obj.userData.__bub = []);
+    list.unshift({sp, born:performance.now()});          /* newest at the bottom, older ones move up */
+    while(list.length > 3) disposeBubble(list.pop(), obj);
+    obj.userData.__bubY = baseY;
+    if(BUBS.indexOf(obj) < 0) BUBS.push(obj);
+  }catch(e){}
+}
+window.bubbleSay = bubbleSay; /* the chat input lives in another script */
+(function bubLoop(){
+  const now = performance.now();
+  for(let i=BUBS.length-1;i>=0;i--){
+    const obj = BUBS[i], list = obj.userData.__bub || [];
+    if(!obj.parent){ list.forEach(o => disposeBubble(o, obj)); obj.userData.__bub = []; BUBS.splice(i,1); continue; }
+    const near = obj===char && cam.position.distanceTo(char.position) < 5;
+    let y = obj.userData.__bubY || 5.5;
+    for(let j=0;j<list.length;j++){
+      const o = list[j], age = (now-o.born)/1000;
+      if(age >= BUB_LIFE+BUB_FADE){ disposeBubble(o, obj); list.splice(j,1); j--; continue; }
+      const a = age < BUB_LIFE ? 1 : 1-(age-BUB_LIFE)/BUB_FADE;
+      o.sp.material.opacity = a*a*(3-2*a);
+      o.sp.position.y = y; o.sp.visible = !near;
+      /* same size on screen as in the reference; shrinks only when the player is far away */
+      const d = Math.hypot(cam.position.x-obj.position.x, cam.position.y-obj.position.y-y, cam.position.z-obj.position.z);
+      const k = Math.min(BUB_WPP, 2*Math.tan(cam.fov*Math.PI/360)*d/innerHeight);
+      o.sp.scale.set(o.sp.userData.w*k, o.sp.userData.h*k, 1); y += (o.sp.userData.h+4)*k;
+    }
+    if(!list.length) BUBS.splice(i,1);
+  }
+  requestAnimationFrame(bubLoop);
+})();
 function buildRemoteR6(){
   const rig = new THREE.Group(); rig.position.y = 3; rig.rotation.y = Math.PI;
   const Pt = {HumanoidRootPart:new THREE.Group()};
@@ -3246,7 +3314,7 @@ function hostConn(conn){
     }
     else if(!c.id) return;
     else if(m.t==='s'){ const s = pickState(m, c.id); if(!s) return; onState(s); for(const o of conns) if(o!==c) tx(o.conn, s); }
-    else if(m.t==='c'){ const x = clean(m.x,200); if(!x) return; say(nm(c), x); for(const o of conns) if(o!==c) tx(o.conn, {t:'c', n:nm(c), x}); }
+    else if(m.t==='c'){ const x = clean(m.x,200); if(!x) return; say(nm(c), x); { const rr = remotes.get(c.id); if(rr) bubbleSay(rr.grp, x, 6.3); } for(const o of conns) if(o!==c) tx(o.conn, {t:'c', n:nm(c), x}); }
   });
   const gone = () => {
     if(c.gone) return; c.gone = true;
@@ -3316,7 +3384,7 @@ function startJoin(name, dn, code){
         else if(m.t==='j') addRemote(String(m.id), clean(m.n,20) || 'Player', clean(m.d,20));
         else if(m.t==='l'){ const r = remotes.get(String(m.id)); if(r){ say(null, nm(r)+' left the game.'); removeRemote(String(m.id)); } }
         else if(m.t==='s'){ const s = pickState(m, String(m.id)); if(s) onState(s); }
-        else if(m.t==='c'){ const x = clean(m.x,200); if(x) say(clean(m.n,20) || 'Player', x); }
+        else if(m.t==='c'){ const x = clean(m.x,200); if(x){ const nn = clean(m.n,20) || 'Player'; say(nn, x); for(const r of remotes.values()) if(nm(r)===nn){ bubbleSay(r.grp, x, 6.3); break; } } }
         else if(m.t==='pb' || m.t==='pc' || m.t==='pe') rxMsg(m);
       });
       conn.on('close', () => { if(hconn!==conn) return; if(MP.mode==='guest') stop('The host closed the room.', true); else fail("Couldn't connect to that room."); });
