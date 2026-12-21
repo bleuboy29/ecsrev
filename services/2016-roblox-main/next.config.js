@@ -35,6 +35,7 @@ module.exports = {
       { source: '/mobileapi/check-app-version', destination: '/api/mobileapi/check-app-version' },
       { source: '/mobileapi/login', destination: '/api/mobileapi/login' },
       { source: '/mobileapi/logout', destination: '/api/mobileapi/logout' },
+      { source: '/users/account-info', destination: '/api/users/account-info' },
       { source: '/my/account/json', destination: '/api/my/account/json' },
       { source: '/device/initialize', destination: '/api/device/initialize' },
       { source: '/sponsoredpage/list-json', destination: '/api/sponsoredpage/list-json' },
