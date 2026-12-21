@@ -32,7 +32,21 @@ export default async function handler(req, res) {
 
     res.setHeader('Set-Cookie', `.ROBLOSECURITY=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
 
-    const userInfo = {
+    // Поля в нижнем регистре — как ждёт SessionManager
+    const userObj = {
+      userid: Number(user.id),
+      username: user.username,
+      robux: 0,
+      tickets: 0,
+      thumbnail: '',
+      builders_club: false,
+    };
+
+    return res.status(200).json({
+      Status: 'OK',
+      // главное — эти поля:
+      ...userObj,
+      // на всякий случай дублируем в CamelCase (старые версии):
       UserID: Number(user.id),
       Username: user.username,
       DisplayName: user.username,
@@ -41,22 +55,10 @@ export default async function handler(req, res) {
       IsAnyBuildersClubMember: false,
       ThumbnailUrl: '',
       IsPremium: false,
-    };
-
-    return res.status(200).json({
-      Status: 'OK',
-      UserID: Number(user.id),
-      Username: user.username,
-      RobuxBalance: 0,
-      TicketsBalance: 0,
-      IsAnyBuildersClubMember: false,
-      ThumbnailUrl: '',
-      IsPremium: false,
-      User: userInfo,
-      user: userInfo,
-      // вот главное поле — возможно, его ждёт APK:
-      UserInfo: userInfo,
-      userInfo: userInfo,
+      // и вложенные варианты:
+      User: userObj,
+      user: userObj,
+      UserInfo: userObj,
     });
   } catch (e) {
     console.error(e);
