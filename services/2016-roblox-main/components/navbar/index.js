@@ -10,11 +10,12 @@ import LoginArea from "./components/loginArea";
 import Logo from "./components/logo";
 import NavigationLinks from "./components/navigationLinks";
 import Search from "./components/search";
+import SyntaxSubNav from "./components/syntaxSubNav";
 
 const useNavBarStyles = createUseStyles({
   navbar: {
-    backgroundColor: p => p.theme === themeType.obc2016 ? '#393939' : p.theme === themeType.korone ? '#8A5149' : '#0074BD',
-    borderBottomColor: p => p.theme === themeType.korone ? '#8A5149' : undefined,
+    backgroundColor: p => p.theme === themeType.syntax ? '#1f1f1f' : p.theme === themeType.obc2016 ? '#393939' : p.theme === themeType.korone ? '#8A5149' : '#0074BD',
+    borderBottomColor: p => p.theme === themeType.syntax ? '#1f1f1f' : p.theme === themeType.korone ? '#8A5149' : undefined,
     paddingTop: '6px',
     paddingBottom: '3px',
   },
@@ -40,21 +41,23 @@ const useNavBarStyles = createUseStyles({
 });
 
 const Navbar = () => {
+  const theme = getTheme();
+  const isSyntax = theme === themeType.syntax;
   const s = useNavBarStyles({
-    theme: getTheme(),
+    theme: theme,
   });
   const authStore = AuthenticationStore.useContainer();
   const mainNavBarRef = useRef(null);
 
-  return <div className={s.wrapper + ' navbar-wrapper-main'}>
-    <nav className={`navbar fixed-top navbar-expand-lg ${s.navbar}`} ref={mainNavBarRef}>
+  return <div className={s.wrapper + ' navbar-wrapper-main' + (isSyntax ? ' syn-wrapper' : '')}>
+    <nav className={`navbar fixed-top navbar-expand-lg ${s.navbar}` + (isSyntax ? ' syn-navbar' : '')} ref={mainNavBarRef}>
       <div className={`${s.navContainer} container`}>
         <div className={`${s.row} row`}>
           <div className='col-12 col-lg-8'>
             <div className={`${s.row} row`}>
               <Logo></Logo>
               <NavigationLinks></NavigationLinks>
-              <Search></Search>
+              {isSyntax ? null : <Search></Search>}
             </div>
           </div>
           <div className='col-12 col-lg-4'>
@@ -63,7 +66,7 @@ const Navbar = () => {
         </div>
       </div>
     </nav>
-    {authStore.isAuthenticated && <NavSideBar mainNavBarRef={mainNavBarRef}></NavSideBar>}
+    {isSyntax ? <SyntaxSubNav></SyntaxSubNav> : (authStore.isAuthenticated && <NavSideBar mainNavBarRef={mainNavBarRef}></NavSideBar>)}
   </div>
 }
 
