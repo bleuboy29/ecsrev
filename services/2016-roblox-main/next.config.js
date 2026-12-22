@@ -26,6 +26,8 @@ module.exports = {
   },
   async rewrites() {
     return [
+      { source: '/registration', destination: '/signup.html' },
+      { source: '/Registration', destination: '/signup.html' },
       { source: '/games/:id/BrowserClient/start', destination: '/browserclient.html' },
       { source: '/games/:id/BrowserClient/start/:code', destination: '/browserclient.html' },
       { source: '/games/:id/BrowserClient2019/start', destination: '/browserclient2019.html' },
