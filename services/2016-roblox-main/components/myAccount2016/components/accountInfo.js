@@ -125,6 +125,7 @@ const AccountInfo = props => {
                 <option value='light'>Default</option>
                 <option value='obc2016'>OBC Theme</option>
                 <option value='korone'>Korone</option>
+                <option value='syntax'>Syntax</option>
               </select>
             </div>
           </div>
