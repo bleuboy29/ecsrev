@@ -1,0 +1,74 @@
+/* ===== Тема "Syntax" (тёмная). Включается классом body.theme-syntax из pages/_app.js ===== */
+body.theme-syntax {
+  --syn-bg: #1a1a1a;
+  --syn-card: #222222;
+  --syn-border: #333333;
+  --syn-text: #ffffff;
+  --syn-muted: #b5b5b5;
+  --syn-radius: 4px;
+  --theme-accent: #d8262f;
+  color: var(--syn-text);
+  background: var(--syn-bg) !important;
+  font-family: 'Roboto', 'Source Sans Pro', Arial, sans-serif;
+}
+body.theme-syntax a, body.theme-syntax html a, body.theme-syntax p > a { color: #e8e8e8; }
+body.theme-syntax a:hover { color: #fff; }
+body.theme-syntax h1, body.theme-syntax h2, body.theme-syntax h3,
+body.theme-syntax h4, body.theme-syntax h5, body.theme-syntax h6,
+body.theme-syntax p, body.theme-syntax label { color: var(--syn-text); }
+
+/* --- верхняя панель --- */
+body.theme-syntax .navbar-wrapper-main { margin-bottom: 92px; overflow: visible; }
+body.theme-syntax .syn-navbar { background: #1f1f1f !important; border-bottom: 0; }
+body.theme-syntax .syn-navbar .nav-link { color: #fff; font-size: 18px; }
+body.theme-syntax .syn-navbar .icon-menu { display: none !important; }
+body.theme-syntax .syn-navbar .syn-logo-col { max-width: 190px; }
+body.theme-syntax .syn-logo {
+  display: block; font-size: 30px; line-height: 30px; font-weight: 500;
+  letter-spacing: 1px; color: #fff; text-transform: uppercase; white-space: nowrap;
+  /* чтобы поставить картинку: background: url(/img/syntax_logo.svg) no-repeat / contain; font-size: 0; */
+}
+body.theme-syntax .syn-logo span { color: #e0252e; }
+body.theme-syntax .syn-userchip a { display: inline-flex; align-items: center; gap: 8px; }
+body.theme-syntax .syn-userchip-avatar { width: 34px; height: 34px; display: inline-block; }
+body.theme-syntax .syn-userchip-avatar img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+body.theme-syntax .syn-userchip-name { font-size: 22px; margin-right: 18px; color: #fff; }
+
+/* --- второй ряд (подменю) --- */
+body.theme-syntax .syn-subnav {
+  position: fixed; left: 0; right: 0; top: 46px; z-index: 998;
+  background: #1f1f1f; border-top: 1px solid #3a3a3a; border-bottom: 1px solid #1f1f1f;
+  height: 44px; overflow-x: auto; white-space: nowrap;
+}
+body.theme-syntax .syn-subnav-inner { display: flex; align-items: center; height: 44px; padding: 0 12px; }
+body.theme-syntax .syn-subnav-item { display: inline-flex; align-items: center; margin-right: 26px; }
+body.theme-syntax .syn-subnav-item a { color: #e8e8e8; font-size: 17px; }
+body.theme-syntax .syn-subnav-item a:hover { color: #fff; }
+body.theme-syntax .syn-badge {
+  background: #e0252e; color: #fff; border-radius: 10px; font-size: 12px;
+  padding: 1px 7px; margin-left: 6px;
+}
+
+/* выпадающее меню (шестерёнка) */
+body.theme-syntax .navbar-wrapper-main [class*="wrapper"] > p { background: #2a2a2a; }
+body.theme-syntax .navbar-wrapper-main .text-dark { color: #fff !important; }
+
+/* --- оранжевый баннер: как на скрине, по центру --- */
+body.theme-syntax .syn-alert, body.theme-syntax [class*="alertBg"] { background: #ff8a00; }
+
+/* --- общие элементы (карточки, формы, таблицы, модалки) --- */
+body.theme-syntax .card, body.theme-syntax .modal-content,
+body.theme-syntax .list-group-item, body.theme-syntax .dropdown-menu {
+  background: var(--syn-card); color: var(--syn-text); border-color: var(--syn-border);
+}
+body.theme-syntax .form-control, body.theme-syntax select, body.theme-syntax textarea,
+body.theme-syntax input[type="text"], body.theme-syntax input[type="password"] {
+  background: #2b2b2b; color: #fff; border-color: #444;
+}
+body.theme-syntax .form-control::placeholder { color: #888; }
+body.theme-syntax .table { color: var(--syn-text); }
+body.theme-syntax .divider-right, body.theme-syntax .divider-top,
+body.theme-syntax .divider-bottom, body.theme-syntax .divider-top-thick { border-color: var(--syn-border); }
+body.theme-syntax footer { background: var(--syn-bg); }
+body.theme-syntax footer a, body.theme-syntax footer p { color: #8a8a8a; }
+body.theme-syntax .text-dark { color: #fff !important; }
