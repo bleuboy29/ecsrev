@@ -37,12 +37,12 @@ const GamesSubPage = props => {
   }, [auth.userId, props.groupId]);
 
   const createGame = async () => {
-    const name = window.prompt('Game name:', 'My Game');
-    if (!name) return;
     try {
-      await request('POST', getFullUrl('develop', '/v1/universes/create'), { name });
+      await request('POST', getFullUrl('develop', '/v1/universes/create'), {});
       setGames(null);
       setGames(await getUserGames({ userId: auth.userId, cursor: '' }));
+      // через 5 сек Verification.png заменяется на Rendered-картинку
+      setTimeout(() => window.location.reload(), 5200);
     } catch (e) {
       alert(e.response?.data?.errors?.[0]?.message || e.message);
     }
