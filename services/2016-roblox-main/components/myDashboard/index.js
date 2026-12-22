@@ -26,8 +26,8 @@ const useStyles = createUseStyles({
     maxWidth: '150px',
     aspectRatio: '1 / 1',
     borderRadius: '50%',
-    background: 'white',
-    border: '1px solid #c3c3c3',
+    background: 'var(--syn-card, white)',
+    border: '1px solid var(--syn-border, #c3c3c3)',
     boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
     overflow: 'hidden',
   },
@@ -58,7 +58,7 @@ const useStyles = createUseStyles({
     margin: 0,
     fontWeight: 300,
     fontSize: '24px',
-    color: '#4a4a4a',
+    color: 'var(--syn-text, #4a4a4a)',
   },
   seeAll: {
     background: '#00a2ff',
@@ -79,7 +79,8 @@ const useStyles = createUseStyles({
     },
   },
   friendsCard: {
-    background: 'white',
+    background: 'var(--syn-card, white)',
+    borderRadius: 'var(--syn-radius, 0)',
     boxShadow: '0 -5px 20px rgba(25,25,25,0.15)',
     padding: '20px 14px 14px',
   },
@@ -94,14 +95,14 @@ const useStyles = createUseStyles({
     width: '112px',
     textAlign: 'center',
     textDecoration: 'none',
-    color: '#4a4a4a !important',
+    color: 'var(--syn-text, #4a4a4a) !important',
   },
   friendAvatar: {
     width: '112px',
     height: '112px',
     borderRadius: '50%',
-    background: 'white',
-    border: '1px solid #e3e3e3',
+    background: 'var(--syn-card, white)',
+    border: '1px solid var(--syn-border, #e3e3e3)',
     boxShadow: '0 2px 6px rgba(25,25,25,0.2)',
     overflow: 'hidden',
     marginBottom: '8px',
@@ -113,7 +114,7 @@ const useStyles = createUseStyles({
     textOverflow: 'ellipsis',
   },
   mainBody: {
-    background: '#e3e3e3',
+    background: 'var(--syn-bg, #e3e3e3)',
   },
 });
 
