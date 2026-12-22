@@ -1,5 +1,6 @@
 import { createUseStyles } from "react-jss";
 import NavigationStore from "../../../stores/navigation";
+import { getTheme, themeType } from "../../../services/theme";
 
 const useLogoStyles = createUseStyles({
   imgDesktop: {
@@ -42,6 +43,10 @@ const useLogoStyles = createUseStyles({
 const Logo = () => {
   const s = useLogoStyles();
   const navStore = NavigationStore.useContainer();
+  if (getTheme() === themeType.syntax) {
+    // Замени на картинку: background-image в .syn-logo (styles/syntaxTheme.css), например /img/syntax_logo.svg
+    return <div className='col-2 col-lg-2 syn-logo-col'><a href='/home' className='syn-logo'>SYN<span>TAX</span></a></div>;
+  }
 
   return <div className={`${s.col} col-2 col-lg-2`}>
     <div className={s.openSideNavMobile + ' icon-menu'} onClick={() => {
