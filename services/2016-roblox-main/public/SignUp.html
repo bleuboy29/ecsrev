@@ -838,5 +838,11 @@ Roblox.Endpoints.Urls = Roblox.Endpoints.Urls || {};
 })();
 </script>
 
+<script>
+/* login form in the top bar: send the player to the site's own login page */
+document.addEventListener('submit', function (e) {
+  if (e.target && e.target.id === 'LogInForm') { e.preventDefault(); window.location.assign('/login'); }
+}, true);
+</script>
 </body>
 </html>
