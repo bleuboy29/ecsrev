@@ -3,6 +3,7 @@ import '../styles/helpers/textHelpers.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
 // Roblox CSS
 import '../styles/roblox/icons.css';
+import '../styles/syntaxTheme.css';
 import Navbar from '../components/navbar';
 import React, {useEffect, useState} from 'react';
 import Head from 'next/head';
@@ -51,8 +52,9 @@ function RobloxApp({ Component, pageProps }) {
     const el = typeof window !== 'undefined' && document.getElementsByTagName('body');
     if (el && el.length) {
       const theme = getTheme();
-      const divBackground = theme === themeType.obc2016 ? 'url(/img/Unofficial/obc_theme_2016_bg.png) repeat-x #222224' : document.getElementById('theme-2016-enabled') ? '#e3e3e3' : '#fff';
+      const divBackground = theme === themeType.syntax ? '#1a1a1a' : theme === themeType.obc2016 ? 'url(/img/Unofficial/obc_theme_2016_bg.png) repeat-x #222224' : document.getElementById('theme-2016-enabled') ? '#e3e3e3' : '#fff';
       el[0].setAttribute('style', 'background: ' + divBackground);
+      if (theme === themeType.syntax) el[0].classList.add('theme-syntax'); else el[0].classList.remove('theme-syntax');
       if (theme === themeType.korone) el[0].style.setProperty('--theme-accent', '#8A5149');
     }
   }, [pageProps]);
