@@ -6,14 +6,14 @@ import SmallGameCard from "../smallGameCard";
 
 const useStyles = createUseStyles({
   header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' },
-  title: { margin: 0, fontWeight: 300, fontSize: '24px', color: '#4a4a4a' },
+  title: { margin: 0, fontWeight: 300, fontSize: '24px', color: 'var(--syn-text, #4a4a4a)' },
   seeAll: {
     background: '#00a2ff', color: 'white !important', fontSize: '16px', padding: '6px 28px',
     borderRadius: '3px', border: '1px solid #0092e6', textDecoration: 'none',
   },
   row: { display: 'flex', flexWrap: 'wrap', gap: '10px' },
   gameCard: { width: '150px' },
-  empty: { background: 'white', boxShadow: '0 -5px 20px rgba(25,25,25,0.15)' },
+  empty: { background: 'var(--syn-card, white)', borderRadius: 'var(--syn-radius, 0)', boxShadow: '0 -5px 20px rgba(25,25,25,0.15)' },
 });
 
 // written by BrowserClient2019 every time a game is opened
