@@ -1,5 +1,6 @@
 import { createUseStyles } from "react-jss";
 import Link from "../../link";
+import { getTheme, themeType } from "../../../services/theme";
 
 const useStyles = createUseStyles({
   container: {
@@ -61,6 +62,7 @@ const NavigationLinks = props => {
   return <div className={`${s.col} col-10 col-lg-5`}>
     <div className={s.container}>
       <div className='row'>
+        {getTheme() === themeType.syntax && <LinkEntry url='home'>Home</LinkEntry>}
         <LinkEntry url='games'>Games</LinkEntry>
         <LinkEntry url='catalog'>Catalog</LinkEntry>
         <LinkEntry url='develop'>Develop</LinkEntry>
