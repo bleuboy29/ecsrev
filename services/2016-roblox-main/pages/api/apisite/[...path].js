@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import jwt from 'jsonwebtoken';
 import { getTier, buyMembership } from '../../../lib/membership';
+import { DEFAULT_RBXL_NAME, DEFAULT_RBXL_B64, RENDER_URI, VERIFY_URI, VERIFY_SECONDS } from '../../../lib/defaultPlace';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
@@ -262,10 +263,12 @@ export default async function handler(req, res) {
     if (req.method === 'GET' && route === 'thumbnails/v1/games/icons') {
       const ids = String(req.query.universeIds || '').split(',').map(Number).filter(Number.isFinite);
       const { rows } = await pool.query(
-        `select u.id, e.icon from public.universe u
+        `select u.id, e.icon, extract(epoch from (now() - u.created_at)) as age
+         from public.universe u
          left join public.place_extra e on e.asset_id = u.root_asset_id
          where u.id = any($1::bigint[])`, [ids]);
-      const map = Object.fromEntries(rows.map(r => [Number(r.id), r.icon]));
+      const map = Object.fromEntries(rows.map(r => [Number(r.id),
+        (r.icon === RENDER_URI && Number(r.age) < VERIFY_SECONDS) ? VERIFY_URI : r.icon]));
       return res.status(200).json({
         data: ids.map(id => ({ targetId: id, state: 'Completed', imageUrl: map[id] || placeholder })),
       });
@@ -273,8 +276,11 @@ export default async function handler(req, res) {
     if (req.method === 'GET' && route === 'thumbnails/v1/assets') {
       const ids = String(req.query.assetIds || '').split(',').map(Number).filter(Number.isFinite);
       const { rows } = await pool.query(
-        'select asset_id, icon from public.place_extra where asset_id = any($1::bigint[])', [ids]);
-      const map = Object.fromEntries(rows.map(r => [Number(r.asset_id), r.icon]));
+        `select e.asset_id, e.icon, extract(epoch from (now() - a.created_at)) as age
+         from public.place_extra e join public.asset a on a.id = e.asset_id
+         where e.asset_id = any($1::bigint[])`, [ids]);
+      const map = Object.fromEntries(rows.map(r => [Number(r.asset_id),
+        (r.icon === RENDER_URI && Number(r.age) < VERIFY_SECONDS) ? VERIFY_URI : r.icon]));
       return res.status(200).json({
         data: ids.map(id => ({ targetId: id, state: 'Completed', imageUrl: map[id] || placeholder })),
       });
@@ -348,8 +354,8 @@ export default async function handler(req, res) {
     if (req.method === 'POST' && route === 'develop/v1/universes/create') {
       if (!gameSession) return unauthorized();
       const me = meId;
-      const name = String((req.body && req.body.name) || '').trim().slice(0, 50);
-      if (!name) return res.status(400).json({ errors: [{ code: 1, message: 'Name is required' }] });
+      const owner = await findUser(me);
+      if (!owner) return unauthorized();
 
       if (!COOLDOWN_EXEMPT_IDS.includes(me)) {
         const age = (await pool.query(
@@ -372,6 +378,9 @@ export default async function handler(req, res) {
       const client = await pool.connect();
       try {
         await client.query('begin');
+        // название по умолчанию: "<ник>: Starter Place: <номер игры у этого игрока>"
+        const nth = used + 1;
+        const name = `${owner.name}: Starter Place: ${nth}`.slice(0, 50);
         const asset = (await client.query(
           `insert into public.asset (name, description, asset_type, asset_genre, creator_type, creator_id, moderation_status)
            values ($1, '', 9, 1, 1, $2, 1) returning id`, [name, me])).rows[0];
@@ -380,6 +389,11 @@ export default async function handler(req, res) {
           `insert into public.universe (root_asset_id, is_public, creator_id, creator_type)
            values ($1, false, $2, 1) returning id`, [asset.id, me])).rows[0];
         await client.query('insert into public.universe_asset (universe_id, asset_id) values ($1, $2)', [uni.id, asset.id]);
+        // стартовый плейс Baseplate.rbxl + иконка (Rendered). Первые 5 сек показывается Verification
+        await client.query(
+          `insert into public.place_extra (asset_id, icon, rbxl_name, rbxl_data, rbxl_updated_at)
+           values ($1, $2, $3, $4, now())`,
+          [asset.id, RENDER_URI, DEFAULT_RBXL_NAME, Buffer.from(DEFAULT_RBXL_B64, 'base64')]);
         await client.query('commit');
         return res.status(200).json({ universeId: Number(uni.id), rootPlaceId: Number(asset.id) });
       } catch (e) {
