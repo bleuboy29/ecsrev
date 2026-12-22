@@ -6,6 +6,13 @@ if (!fs.existsSync(configPath)) {
 }
 const config = JSON.parse(fs.readFileSync(configPath).toString('utf-8'));
 
+// pages and endpoints that work without logging in
+const GUEST_OK = [
+  'api', '_next', 'img', 'js', 'registration', 'Registration', 'login', 'Login', 'newlogin',
+  'mobileapi', 'MobileAPI', 'device', 'sponsoredpage', 'v2', 'Setting', 'Game',
+  'users/account-info', 'my/account/json', 'my/balance',
+].map(x => x + '(?:/|$)').join('|');
+
 module.exports = {
   reactStrictMode: true,
   serverRuntimeConfig: config.serverRuntimeConfig,
@@ -20,6 +27,19 @@ module.exports = {
       {
         source: '/groups/:id/:name',
         destination: '/My/Groups.aspx?gid=:id',
+        permanent: false,
+      },
+      // not logged in (no session cookie) -> registration page
+      {
+        source: '/',
+        missing: [{ type: 'cookie', key: 'session' }],
+        destination: '/registration',
+        permanent: false,
+      },
+      {
+        source: '/:path((?!' + GUEST_OK + ')[^.]*)',
+        missing: [{ type: 'cookie', key: 'session' }],
+        destination: '/registration',
         permanent: false,
       },
     ]
