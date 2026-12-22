@@ -1,6 +1,7 @@
 const themeType = {
   obc2016: 'obc2016',
   korone: 'korone',
+  syntax: 'syntax',
   light: 'light',
   default: 'light',
 }
