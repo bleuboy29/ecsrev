@@ -5,6 +5,8 @@ import { abbreviateNumber } from "../../../lib/numberUtils";
 import { logout } from "../../../services/auth";
 import AuthenticationStore from "../../../stores/authentication";
 import Link from "../../link";
+import PlayerHeadshot from "../../playerHeadshot";
+import { getTheme, themeType } from "../../../services/theme";
 
 const useDropdownStyles = createUseStyles({
   wrapper: {
@@ -99,6 +101,12 @@ const LoggedInArea = props => {
   return <div className={`${s.linkContainerCol} `}>
     <div className='row'>
       <div className={`col-12 ${s.linkContainer}`}>
+        {getTheme() === themeType.syntax && <p className={s.text + ' syn-userchip'}>
+          <a href={`/users/${authStore.userId}/profile`}>
+            <span className='syn-userchip-avatar'><PlayerHeadshot id={authStore.userId} name={authStore.username} /></span>
+            <span className='syn-userchip-name'>{authStore.username}</span>
+          </a>
+        </p>}
         <p className={s.text} title={authStore.robux.toLocaleString()}>
           <Link href='/My/Money.aspx'>
             <a>
