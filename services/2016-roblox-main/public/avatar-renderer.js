@@ -177,8 +177,9 @@
 
     // headshot: straight at the face
     var h = built.head;
-    cam.position.set(h.x + facing * 5.6, h.y + 0.1, h.z);
-    cam.lookAt(h.x, h.y - 0.05, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(0, 4, 0));
+    // close-up like the Roblox headshot: the head fills most of the round picture
+    cam.position.set(h.x + facing * 3.6, h.y, h.z);
+    cam.lookAt(h.x, h.y - 0.12, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(0, 4, 0));
     var head = shot(scene, cam);
 
     built.root.traverse(function (o) { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
