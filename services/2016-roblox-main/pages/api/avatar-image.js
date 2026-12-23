@@ -1,9 +1,8 @@
 // services/2016-roblox-main/pages/api/avatar-image.js
-// GET /api/avatar-image?id=1&type=avatar|headshot  ->  PNG of the player (grey square until it is rendered)
+// GET /api/avatar-image?id=1&type=avatar|headshot  ->  PNG of the player (default bacon picture until it is rendered)
 import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const GREY = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420"><rect width="100%" height="100%" fill="#bbb"/></svg>';
 
 export default async function handler(req, res) {
   const id = Number(req.query.id);
@@ -18,7 +17,7 @@ export default async function handler(req, res) {
       }
     }
   } catch (e) { console.error(e); }
-  res.setHeader('Content-Type', 'image/svg+xml');
+  // no render yet: show the default picture until the browser renderer has made one
   res.setHeader('Cache-Control', 'public, max-age=10');
-  return res.status(200).send(GREY);
+  return res.redirect(302, '/img/bacon.png');
 }
