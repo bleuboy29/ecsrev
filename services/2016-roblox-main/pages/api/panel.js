@@ -222,8 +222,21 @@ export default async function handler(req, res) {
       }
       case 'delete_item': {
         await q('delete from public.item_files where item_id = $1', [int(b.id)]);
+        await q('delete from public.item_thumbs where item_id = $1', [int(b.id)]);
         await q('delete from public.catalog_items where id = $1', [int(b.id)]);
         await log('Deleted item', `#${b.id}`);
+        break;
+      }
+      case 'set_item_thumb': {
+        const id = int(b.id);
+        const img = String(b.image || '');
+        if (!id || !img.startsWith('data:image/png;base64,') || img.length > 900000) return bad('Bad image (PNG, up to ~600 KB)');
+        const png = Buffer.from(img.slice('data:image/png;base64,'.length), 'base64');
+        if (png.length < 8 || png[0] !== 0x89 || png[1] !== 0x50 || png[2] !== 0x4e || png[3] !== 0x47) return bad('Not a PNG');
+        if (!(await q('select 1 from public.catalog_items where id = $1', [id])).rowCount) return bad('No such item');
+        await q(`insert into public.item_thumbs (item_id, png) values ($1, $2)
+                 on conflict (item_id) do update set png = excluded.png, updated_at = now()`, [id, png]);
+        await log('Set item thumbnail', `#${id}`);
         break;
       }
       case 'mass_reward': {
