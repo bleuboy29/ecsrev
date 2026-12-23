@@ -7,7 +7,7 @@
   window.__avatarRenderer = true;
 
   var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
-  var RENDERER_VERSION = '9;   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
+  var RENDERER_VERSION = '9';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
