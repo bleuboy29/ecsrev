@@ -7,7 +7,7 @@
   window.__avatarRenderer = true;
 
   var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
-  var RENDERER_VERSION = '6';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
+  var RENDERER_VERSION = '7';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
@@ -177,7 +177,42 @@
     return uv;
   }
 
-  function buildAvatar(rig, colors, facing, clothes) {
+  // ---- hats ----
+  function loadHats(ids) {
+    return Promise.all((ids || []).map(function (id) {
+      return fetch('/api/avatar-hat?id=' + id).then(function (r) { if (!r.ok) throw new Error('hat ' + id + ': ' + r.status); return r.json(); })
+        .then(function (h) {
+          return (h.texture ? loadImage(h.texture) : Promise.resolve(null)).then(function (im) {
+            var parts = parseObj('g hat\n' + h.obj).hat;
+            return { geo: parts, img: im, place: h.place };
+          });
+        })
+        .catch(function (e) { console.warn('avatar renderer:', e); return null; });     // a broken hat never breaks the avatar
+    })).then(function (list) { return list.filter(Boolean); });
+  }
+
+  // mesh space -> handle -> head (Roblox studs, front = -Z) -> rig space (front = facing * X)
+  function hatMesh(hat, head, unit, facing, textures) {
+    var p = hat.place, r = p.rot, g = hat.geo;
+    function turn(x, y, z) { return [r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z, r[2] * x + r[5] * y + r[8] * z]; }  // inverse rotation
+    var pos = [], nor = [];
+    for (var i = 0; i < g.pos.length; i += 3) {
+      var v = turn(g.pos[i] * p.scale[0] + p.offset[0] - p.pos[0], g.pos[i + 1] * p.scale[1] + p.offset[1] - p.pos[1], g.pos[i + 2] * p.scale[2] + p.offset[2] - p.pos[2]);
+      pos.push(head.x - facing * (v[2] + p.head[2]) * unit, head.y + (v[1] + p.head[1]) * unit, head.z + facing * (v[0] + p.head[0]) * unit);
+      var n = turn(g.nor[i], g.nor[i + 1], g.nor[i + 2]);
+      nor.push(-facing * n[2], n[1], facing * n[0]);
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+    var opts = { side: THREE.DoubleSide, alphaTest: 0.05 };
+    if (hat.img) { var t = new THREE.Texture(hat.img); t.needsUpdate = true; textures.push(t); opts.map = t; }
+    else opts.color = 0xa3a2a5;
+    return new THREE.Mesh(geo, new THREE.MeshLambertMaterial(opts));
+  }
+
+  function buildAvatar(rig, colors, facing, clothes, hats) {
     var groups = rig.groups, root = new THREE.Group(), meta = {}, textures = [];
     Object.keys(PARTS).forEach(function (name) {
       var g = groups[name]; if (!g || !g.pos.length) return;       // a missing part is simply skipped
@@ -217,19 +252,32 @@
       root.add(new THREE.Mesh(geo, mat));
     });
     var all = new THREE.Box3(); Object.keys(meta).forEach(function (n) { all.union(meta[n].box); });
+    var headBox = new THREE.Box3();
+    if (meta.BaconRig6) {
+      var hb = meta.BaconRig6.box, unit = (hb.max.z - hb.min.z) / 1.2;        // one stud in rig units (a Roblox head is 1.2 wide)
+      headBox.copy(hb);
+      (hats || []).forEach(function (hat) {
+        var m = hatMesh(hat, meta.BaconRig6.c, unit, facing, textures);
+        m.geometry.computeBoundingBox(); all.union(m.geometry.boundingBox); headBox.union(m.geometry.boundingBox);
+        root.add(m);
+      });
+    }
+    var headSize = headBox.isEmpty() ? new THREE.Vector3() : headBox.getSize(new THREE.Vector3());
     return { root: root, textures: textures, head: meta.BaconRig6 ? meta.BaconRig6.c.clone() : new THREE.Vector3(),
-             body: all.getCenter(new THREE.Vector3()), height: all.max.y - all.min.y };
+             body: all.getCenter(new THREE.Vector3()), height: all.max.y - all.min.y,
+             headSize: Math.max(headSize.x, headSize.y, headSize.z),
+             headMid: headBox.isEmpty() ? 0 : headBox.getCenter(new THREE.Vector3()).y };
   }
 
   function shot(scene, camera) { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }
 
-  function drawBoth(rig, colors, clothes) {
+  function drawBoth(rig, colors, clothes, hats) {
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE); renderer.setClearColor(0x000000, 0);
     }
     var facing = detectFacing(rig.groups.BaconRig6, rig.tex);
-    var built = buildAvatar(rig, colors, facing, clothes), scene = new THREE.Scene();
+    var built = buildAvatar(rig, colors, facing, clothes, hats), scene = new THREE.Scene();
     scene.add(built.root);
     scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b8b8, 0.55));     // soft base light, total stays below 1 so colours are not burnt out
     var sun = new THREE.DirectionalLight(0xffffff, 0.45); scene.add(sun);
@@ -242,7 +290,8 @@
     var full = shot(scene, cam);
 
     // headshot: close-up, head turned a bit to the side like the Roblox headshot
-    var h = built.head, hd = 3.3, hy = 0.15;
+    var h = built.head.clone(), hd = Math.max(3.3, built.headSize * 2.9), hy = 0.15;
+    if (built.headMid) h.y = Math.max(h.y, built.headMid + 0.1);            // tall hats: move the camera up so they fit
     cam.position.set(h.x + facing * Math.cos(hy) * hd, h.y + 0.05, h.z + Math.sin(hy) * hd * facing);
     cam.lookAt(h.x, h.y - 0.1, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(-2, 4, 0));
     var head = shot(scene, cam);
@@ -268,7 +317,8 @@
       THREE = await loadThree();
       var rig = await loadRig();
       var clothes = await loadClothes(s);
-      var out = drawBoth(rig, s.bodyColors || {}, clothes);
+      var hats = await loadHats(s.hats);
+      var out = drawBoth(rig, s.bodyColors || {}, clothes, hats);
       await fetch('/api/avatar-render', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: s.version, render: out.render, headshot: out.headshot }),
