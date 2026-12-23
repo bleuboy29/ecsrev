@@ -19,10 +19,10 @@ body.theme-syntax p, body.theme-syntax label { color: var(--syn-text); }
 
 /* --- верхняя панель --- */
 body.theme-syntax .navbar-wrapper-main { margin-bottom: 92px; overflow: visible; }
-body.theme-syntax .syn-navbar { background: #1f1f1f !important; border-bottom: 0; }
-body.theme-syntax .syn-navbar .nav-link { color: #fff; font-size: 18px; }
-body.theme-syntax .syn-navbar .icon-menu { display: none !important; }
-body.theme-syntax .syn-navbar .syn-logo-col { max-width: 190px; }
+body.theme-syntax .navbar-wrapper-main nav.navbar { background: #1f1f1f !important; border-bottom: 0; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .nav-link { color: #fff; font-size: 18px; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .icon-menu { display: none !important; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .syn-logo-col { max-width: 190px; }
 body.theme-syntax .syn-logo {
   display: block; font-size: 30px; line-height: 30px; font-weight: 500;
   letter-spacing: 1px; color: #fff; text-transform: uppercase; white-space: nowrap;
@@ -74,22 +74,22 @@ body.theme-syntax footer a, body.theme-syntax footer p { color: #8a8a8a; }
 body.theme-syntax .text-dark { color: #fff !important; }
 
 /* ===== FIX: навбар фиксированной высоты, маленькая аватарка, подменю не прячется ===== */
-body.theme-syntax .syn-navbar { height: 46px; padding-top: 0; padding-bottom: 0; z-index: 1030; }
-body.theme-syntax .syn-navbar .container,
-body.theme-syntax .syn-navbar .container > .row,
-body.theme-syntax .syn-navbar .container > .row > div { height: 46px; }
-body.theme-syntax .syn-navbar .row { flex-wrap: nowrap; align-items: center; }
-body.theme-syntax .syn-navbar .col-lg-8 > .row > div { flex: 0 0 auto; width: auto; }
-body.theme-syntax .syn-navbar .col-lg-8 .col-3 { flex: 0 0 auto; width: auto; padding: 0 14px; }
-body.theme-syntax .syn-navbar .col-lg-8 .col-3 .nav-link { padding: 0; }
+body.theme-syntax .navbar-wrapper-main nav.navbar { height: 46px; padding-top: 0; padding-bottom: 0; z-index: 1030; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .container,
+body.theme-syntax .navbar-wrapper-main nav.navbar .container > .row,
+body.theme-syntax .navbar-wrapper-main nav.navbar .container > .row > div { height: 46px; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .row { flex-wrap: nowrap; align-items: center; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .col-lg-8 > .row > div { flex: 0 0 auto; width: auto; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .col-lg-8 .col-3 { flex: 0 0 auto; width: auto; padding: 0 14px; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .col-lg-8 .col-3 .nav-link { padding: 0; }
 body.theme-syntax .syn-subnav { top: 46px; z-index: 1020; }
 
 /* правая часть: аватар, ник, R$, тикеты, шестерёнка — в одну строку */
-body.theme-syntax .syn-navbar .col-lg-4 div { max-width: none !important; float: none !important; }
-body.theme-syntax .syn-navbar .col-lg-4 .col-12 {
+body.theme-syntax .navbar-wrapper-main nav.navbar .col-lg-4 div { max-width: none !important; float: none !important; }
+body.theme-syntax .navbar-wrapper-main nav.navbar .col-lg-4 .col-12 {
   display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap;
 }
-body.theme-syntax .syn-navbar .col-lg-4 p {
+body.theme-syntax .navbar-wrapper-main nav.navbar .col-lg-4 p {
   display: inline-flex !important; align-items: center; margin: 0 !important; position: relative;
 }
 body.theme-syntax .syn-userchip-avatar {
