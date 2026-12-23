@@ -48,7 +48,7 @@ export default async function handler(req, res) {
     }
     return res.status(405).json({ error: 'method' });
   } catch (e) {
-    console.error(e);
-    return res.status(500).json({ error: 'server' });
+    console.error('avatar-render:', e);
+    return res.status(500).json({ error: 'server', detail: String(e && e.message || e) });   // only the logged-in owner sees this
   }
 }
