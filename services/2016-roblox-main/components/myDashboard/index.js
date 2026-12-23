@@ -157,7 +157,7 @@ const MyDashboard = props => {
           <div className={s.avatarCircle}>
             <img
               className={s.avatarImage}
-              src='/img/bacon.png'
+              src={'/api/avatar-image?id=' + auth.userId + '&type=headshot'}
               alt={auth.username}
               style={{ opacity: avatarVisible ? 1 : 0 }}
             />
@@ -176,7 +176,7 @@ const MyDashboard = props => {
                 const name = v.name || v.username || v.displayName || 'User';
                 return <a key={v.id} className={s.friend} href={`/users/${v.id}/profile`}>
                   <div className={s.friendAvatar}>
-                    <img className={s.avatarImage} src='/img/bacon.png' alt={name} />
+                    <img className={s.avatarImage} src={'/api/avatar-image?id=' + v.id + '&type=headshot'} alt={name} />
                   </div>
                   <div className={s.friendName}>{name}</div>
                 </a>
