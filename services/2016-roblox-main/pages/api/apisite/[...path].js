@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import jwt from 'jsonwebtoken';
 import { getTier, buyMembership } from '../../../lib/membership';
+import { handleAvatar } from '../../../lib/avatarApi';
 import { DEFAULT_RBXL_NAME, DEFAULT_RBXL_B64, RENDER_URI, VERIFY_URI, VERIFY_SECONDS } from '../../../lib/defaultPlace';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
@@ -76,6 +77,8 @@ export default async function handler(req, res) {
   const unauthorized = () => res.status(401).json({ errors: [{ code: 0, message: 'Unauthorized' }] });
 
   try {
+    if (await handleAvatar(route, req, res, { pool, getSession })) return;
+
     // оранжевая полоса сверху
     if (req.method === 'GET' && route === 'api/alerts/alert-info') {
       return res.status(200).json({
