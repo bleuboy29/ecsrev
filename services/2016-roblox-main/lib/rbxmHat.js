@@ -105,11 +105,12 @@ export function findHatPlacement(buf) {
   } else if (part && part.props.size && part.props.InitialSize) {
     scale = part.props.size.map((v, i) => (part.props.InitialSize[i] ? v / part.props.InitialSize[i] : 1));
   }
+  const center = !mesh && !!part;               // Roblox centres a MeshPart's mesh on the part
   const att = list.find(i => i.cls === 'Attachment' && HEAD_ATTACHMENTS[i.props.Name]);
   if (att && att.props.CFrame) {
-    return { scale, offset, head: HEAD_ATTACHMENTS[att.props.Name], pos: att.props.CFrame.pos, rot: att.props.CFrame.rot };
+    return { center, scale, offset, head: HEAD_ATTACHMENTS[att.props.Name], pos: att.props.CFrame.pos, rot: att.props.CFrame.rot };
   }
   const hat = list.find(i => (i.cls === 'Hat' || i.cls === 'Accessory' || i.cls === 'Accoutrement') && i.props.AttachmentPoint);
   const cf = hat ? hat.props.AttachmentPoint : { pos: [0, 0, 0], rot: IDENTITY };
-  return { scale, offset, head: [0, 0.5, 0], pos: cf.pos, rot: cf.rot };
+  return { center, scale, offset, head: [0, 0.5, 0], pos: cf.pos, rot: cf.rot };
 }
