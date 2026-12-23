@@ -3,8 +3,8 @@
 import { inflateLz4 } from './rbxmLz4';
 
 const ID_RE = /(?:rbxassetid:\/\/|[?&]id=|\/asset\/\?id=|assetId=)(\d{3,})/i;
-const MESH_PROPS = ['MeshId', 'MeshID'];
-const TEX_PROPS = ['TextureId', 'TextureID'];
+const isMeshProp = n => /^mesh(id|content)$/i.test(n);          // old Studio: MeshId,  new Studio: MeshContent
+const isTexProp = n => /^texture(id|content)$/i.test(n);        // old Studio: TextureId / TextureID,  new Studio: TextureContent
 const MESH_CLASSES = ['SpecialMesh', 'MeshPart', 'FileMesh'];
 
 const idFrom = s => { const m = ID_RE.exec(String(s)) || /^(\d{3,})$/.exec(String(s).trim()); return m ? m[1] : null; };
@@ -15,9 +15,14 @@ function fromXml(text) {
   let m;
   while ((m = re.exec(text))) {
     if (!MESH_CLASSES.includes(m[1])) continue;
-    const grab = names => { for (const n of names) { const x = new RegExp('<(?:Content|string)[^>]*name="' + n + '"[^>]*>\\s*(?:<url>)?([^<]*)', 'i').exec(m[2]); if (x && idFrom(x[1])) return idFrom(x[1]); } return null; };
-    out.meshId = out.meshId || grab(MESH_PROPS);
-    out.textureId = out.textureId || grab(TEX_PROPS);
+    const pr = /<(Content|string)\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g;     // <Content name="MeshContent"><uri>...</uri></Content>
+    let x;
+    while ((x = pr.exec(m[2]))) {
+      const id = idFrom(x[3].replace(/<[^>]+>/g, ''));
+      if (!id) continue;
+      if (isMeshProp(x[2]) && !out.meshId) out.meshId = id;
+      if (isTexProp(x[2]) && !out.textureId) out.textureId = id;
+    }
   }
   return out;
 }
@@ -42,7 +47,7 @@ function fromBinary(buf) {
       const id = data.readUInt32LE(0), len = data.readUInt32LE(4);
       const prop = data.toString('utf8', 8, 8 + len);
       if (!MESH_CLASSES.includes(classes[id])) continue;
-      const isMesh = MESH_PROPS.includes(prop), isTex = TEX_PROPS.includes(prop);
+      const isMesh = isMeshProp(prop), isTex = isTexProp(prop);
       if (!isMesh && !isTex) continue;
       const found = idFrom(data.toString('latin1', 9 + len));      // strings are stored as plain text, so a search is enough
       if (found && isMesh && !out.meshId) out.meshId = found;
