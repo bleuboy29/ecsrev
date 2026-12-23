@@ -398,6 +398,48 @@ async function fileToBase64(file) {
   return btoa(bin);
 }
 
+
+function loadScriptOnce(src) {
+  return new Promise((ok, bad) => {
+    if (document.querySelector('script[src="' + src + '"]')) return ok();
+    const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = bad; document.head.appendChild(el);
+  });
+}
+// any picture -> 420x420 PNG (kept in proportion)
+function imageToPng(file) {
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 420;
+      const k = Math.min(420 / im.width, 420 / im.height), w = im.width * k, h = im.height * k;
+      c.getContext('2d').drawImage(im, (420 - w) / 2, (420 - h) / 2, w, h);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/png'));
+    };
+    im.onerror = () => bad(new Error('Cannot read the image'));
+    im.src = url;
+  });
+}
+// pick files: .obj (+ optional texture .png/.jpg) -> rendered here; or a single picture -> used as is
+function pickAndUploadThumb(id, reload) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.multiple = true; inp.accept = '.obj,.png,.jpg,.jpeg,image/png,image/jpeg';
+  inp.onchange = async () => {
+    try {
+      const files = [...inp.files];
+      const obj = files.find(f => /\.obj$/i.test(f.name));
+      const img = files.find(f => /\.(png|jpe?g)$/i.test(f.name));
+      let png = null;
+      if (obj) {
+        const front = (window.prompt('Which side is the FRONT of the item in the model? -z (default), +z, +x or -x', '-z') || '-z').trim();
+        await loadScriptOnce('/item-renderer.js');
+        png = await window.ItemRenderer.render({ objText: await obj.text(), textureUrl: img ? URL.createObjectURL(img) : null, front });
+      } else if (img) png = await imageToPng(img);
+      if (png && await call({ action: 'set_item_thumb', id, image: png })) reload();
+    } catch (e) { alert(e.message || 'Render failed'); }
+  };
+  inp.click();
+}
+
 function Catalog({ data, reload }) {
   const [f, setF] = useState({ name: '', type: 'Hat', price: '0' });
   const [file, setFile] = useState(null);
@@ -431,8 +473,8 @@ function Catalog({ data, reload }) {
     <ImportPackage reload={reload} />
     <Card title='Items'>
       {!data.items.length ? <p className='muted'>No items.</p> : <table><thead><tr>{['#', 'Name', 'Type', 'Price', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-        <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td>{i.name}</td><td>{i.type}{i.summary && <> <span className='muted'>({i.summary.kind === 'clothing' ? i.summary.format + ' image' : i.summary.count + ' objects'}, {Math.round(i.size / 1024)} KB)</span> {i.summary.kind === 'clothing' ? <a href={'/api/item-image?id=' + i.id} target='_blank'>image</a> : <a href={'/api/package?id=' + i.id}>file</a>}</>}</td><td>R${num(i.price)}</td>
-          <td><button className='btn light' onClick={async () => { const p = window.prompt('New price for ' + i.name, i.price); if (p !== null && await call({ action: 'update_item', id: i.id, price: p })) reload(); }}>Price</button> <button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
+        <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td><img src={'/api/item-thumb?id=' + i.id} width='40' height='40' style={{ verticalAlign: 'middle', marginRight: 6, background: '#fff' }} onError={e => { e.target.style.display = 'none'; }} />{i.name}</td><td>{i.type}{i.summary && <> <span className='muted'>({i.summary.kind === 'clothing' ? i.summary.format + ' image' : i.summary.count + ' objects'}, {Math.round(i.size / 1024)} KB)</span> {i.summary.kind === 'clothing' ? <a href={'/api/item-image?id=' + i.id} target='_blank'>image</a> : <a href={'/api/package?id=' + i.id}>file</a>}</>}</td><td>R${num(i.price)}</td>
+          <td><button className='btn light' onClick={async () => { const p = window.prompt('New price for ' + i.name, i.price); if (p !== null && await call({ action: 'update_item', id: i.id, price: p })) reload(); }}>Price</button> <button className='btn light' onClick={() => pickAndUploadThumb(i.id, reload)}>Render</button> <button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
     </Card>
   </>;
 }
