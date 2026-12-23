@@ -278,14 +278,29 @@ export default async function handler(req, res) {
     }
     if (req.method === 'GET' && route === 'thumbnails/v1/assets') {
       const ids = String(req.query.assetIds || '').split(',').map(Number).filter(Number.isFinite);
+      const base = 'https://' + req.headers.host;     // absolute url, so the site does not prefix it
+      // 1) game icons (as before)
       const { rows } = await pool.query(
         `select e.asset_id, e.icon, extract(epoch from (now() - a.created_at)) as age
          from public.place_extra e join public.asset a on a.id = e.asset_id
          where e.asset_id = any($1::bigint[])`, [ids]);
       const map = Object.fromEntries(rows.map(r => [Number(r.asset_id),
         (r.icon === RENDER_URI && Number(r.age) < VERIFY_SECONDS) ? VERIFY_URI : r.icon]));
+      // 2) catalog items: our own render (item_thumbs), else the clothing template, else grey square
+      const items = (await pool.query(
+        `select i.id, i.type, (t.item_id is not null) as has_thumb,
+                coalesce(extract(epoch from t.updated_at)::bigint, 0) as v, (f.item_id is not null) as has_file
+         from public.catalog_items i
+         left join public.item_thumbs t on t.item_id = i.id
+         left join public.item_files f on f.item_id = i.id
+         where i.id = any($1::bigint[])`, [ids])).rows;
+      const itemMap = {};
+      for (const r of items) {
+        if (r.has_thumb) itemMap[Number(r.id)] = `${base}/api/item-thumb?id=${r.id}&v=${r.v}`;
+        else if ((r.type === 'Shirt' || r.type === 'Pants') && r.has_file) itemMap[Number(r.id)] = `${base}/api/item-image?id=${r.id}`;
+      }
       return res.status(200).json({
-        data: ids.map(id => ({ targetId: id, state: 'Completed', imageUrl: map[id] || placeholder })),
+        data: ids.map(id => ({ targetId: id, state: 'Completed', imageUrl: itemMap[id] || map[id] || placeholder })),
       });
     }
 
