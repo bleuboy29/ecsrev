@@ -66,7 +66,7 @@ const NavigationLinks = props => {
         <LinkEntry url='games'>Games</LinkEntry>
         <LinkEntry url='catalog'>Catalog</LinkEntry>
         <LinkEntry url='develop'>Develop</LinkEntry>
-        <LinkEntry url='robux.aspx'>ROBUX</LinkEntry>
+        {getTheme() !== themeType.syntax && <LinkEntry url='robux.aspx'>ROBUX</LinkEntry>}
       </div>
     </div>
   </div>
