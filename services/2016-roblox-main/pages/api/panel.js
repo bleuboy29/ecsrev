@@ -196,8 +196,28 @@ export default async function handler(req, res) {
       case 'create_item': {
         const name = String(b.name || '').trim().slice(0, 60);
         if (!name || int(b.price) === null || int(b.price) < 0) return bad('Name and price are required');
-        await q('insert into public.catalog_items (name, type, price) values ($1, $2, $3)', [name, String(b.type || 'Hat').slice(0, 20), int(b.price)]);
-        await log('Created item', name);
+        const type = String(b.type || 'Hat').slice(0, 20);
+        let file = null, summary = null, filename = null;
+        if (b.data) {
+          try { file = Buffer.from(String(b.data), 'base64'); } catch { return bad('Bad file'); }
+          if (!file.length || file.length > 3200000) return bad('File must be 1 byte - 3 MB');
+          filename = String(b.filename || 'file').slice(0, 80);
+          if (type === 'Shirt' || type === 'Pants') {
+            const png = file.length > 8 && file[0] === 0x89 && file[1] === 0x50 && file[2] === 0x4e && file[3] === 0x47;
+            const jpg = file.length > 3 && file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff;
+            if (!png && !jpg) return bad('Shirt and Pants need a PNG or JPG image (Roblox template)');
+            if (file.length > 1500000) return bad('Image must be under 1.5 MB');
+            summary = { kind: 'clothing', format: png ? 'png' : 'jpg' };
+          } else if (type === 'Hat') {
+            try { summary = inspectRbxm(file); } catch (e) { return bad(e.message || 'Cannot read this file'); }
+          } else return bad('Files can only be added to Hat, Shirt and Pants');
+        }
+        const item = (await q('insert into public.catalog_items (name, type, price) values ($1, $2, $3) returning id', [name, type, int(b.price)])).rows[0];
+        if (file) {
+          await q('insert into public.item_files (item_id, filename, size, data, summary) values ($1, $2, $3, $4, $5)',
+            [item.id, filename, file.length, file, JSON.stringify(summary)]);
+        }
+        await log('Created item', `${name} (#${item.id}${file ? ', ' + filename : ''})`);
         break;
       }
       case 'delete_item': {
