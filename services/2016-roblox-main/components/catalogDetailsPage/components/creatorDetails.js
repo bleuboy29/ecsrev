@@ -34,10 +34,12 @@ const CreatorDetails = props => {
 
   return <div className='row'>
     <div className='col-4 pe-0'>
-      {
-        props.type === 'User' ? <PlayerImage id={props.id} name={props.name}/> : <GroupIcon id={props.id} name={props.name} />
-      }
-      <BcOverlay id={props.id}/>
+      <div style={{width: '80px', maxWidth: '100%'}}>
+        {
+          props.type === 'User' ? <PlayerImage id={props.id} name={props.name} url={'/api/avatar-image?id=' + props.id + '&type=headshot'}/> : <GroupIcon id={props.id} name={props.name} />
+        }
+        <BcOverlay id={props.id}/>
+      </div>
     </div>
     <div className='col-8 ps-0'>
       <StatEntry name="Creator" value={
