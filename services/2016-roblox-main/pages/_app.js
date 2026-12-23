@@ -69,6 +69,14 @@ function RobloxApp({ Component, pageProps }) {
     }
   }, []);
 
+  // Рендер аватара игрока (рисует картинку из RIg.obj и сохраняет её)
+  useEffect(() => {
+    if (document.getElementById('avatar-renderer')) return;
+    const s = document.createElement('script');
+    s.id = 'avatar-renderer'; s.src = '/avatar-renderer.js';
+    document.body.appendChild(s);
+  }, []);
+
   return <div>
     <Head>
       <link rel="preconnect" href="https://fonts.googleapis.com" />
