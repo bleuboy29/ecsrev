@@ -119,7 +119,7 @@ const useCommentEntryStyles = createUseStyles({
 
 const CommentEntry = props => {
   const s = useCommentEntryStyles();
-  const createdAt = dayjs(props.PostedDate, 'MMM D[,] YYYY [|] h:mm A').fromNow();
+  const createdAt = dayjs(props.PostedDate).fromNow();
 
   return <div className='row mt-3'>
     <div className='col-3 pe-4'>
