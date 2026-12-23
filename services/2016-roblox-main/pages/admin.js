@@ -419,7 +419,34 @@ function imageToPng(file) {
     im.src = url;
   });
 }
-// pick files: .obj (+ optional texture .png/.jpg) -> rendered here; or a single picture -> used as is
+// draws the picture from the model that the server saved (downloaded from the .rbxm). Returns a PNG or null.
+async function renderSavedModel(id, askFront) {
+  const r = await fetch('/api/item-model?id=' + id);
+  if (!r.ok) return null;
+  const d = await r.json();
+  let front = d.front || '-z';
+  if (askFront) front = (window.prompt('Which side is the FRONT of the item? -z, +z, +x or -x', front) || front).trim();
+  await loadScriptOnce('/item-renderer.js');
+  const png = await window.ItemRenderer.render({ objText: d.obj, textureUrl: d.hasTexture ? '/api/item-model?id=' + id + '&tex=1' : null, front });
+  return { png, front };
+}
+async function quietCall(body) {
+  const r = await fetch('/api/panel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { ok: r.ok, data: await r.json().catch(() => ({})) };
+}
+// automatic way: model is already saved, or the server downloads it from the .rbxm, then the picture is drawn and saved
+async function autoThumb(id, hasModel, askFront) {
+  let reason = '';
+  if (!hasModel) {
+    const q = await quietCall({ action: 'fetch_item_model', id });
+    if (!q.ok || !q.data.model || !q.data.model.ok) return { done: false, reason: (q.data.model && q.data.model.reason) || q.data.error || 'no model' };
+  }
+  const r = await renderSavedModel(id, askFront);
+  if (!r) return { done: false, reason: 'model not found' };
+  const s = await quietCall({ action: 'set_item_thumb', id, image: r.png, front: r.front });
+  return { done: s.ok, reason: s.data.error || reason };
+}
+// manual way: pick .obj (+ texture) or a ready picture
 function pickAndUploadThumb(id, reload) {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.multiple = true; inp.accept = '.obj,.png,.jpg,.jpeg,image/png,image/jpeg';
@@ -439,6 +466,14 @@ function pickAndUploadThumb(id, reload) {
   };
   inp.click();
 }
+async function renderButton(item, reload) {
+  if (item.type === 'Hat' && item.filename) {
+    const r = await autoThumb(item.id, item.has_model, item.has_model);
+    if (r.done) return reload();
+    if (!window.confirm('Could not make the picture automatically (' + r.reason + ').\nPick a .obj / picture file yourself?')) return;
+  }
+  pickAndUploadThumb(item.id, reload);
+}
 
 function Catalog({ data, reload }) {
   const [f, setF] = useState({ name: '', type: 'Hat', price: '0' });
@@ -452,7 +487,14 @@ function Catalog({ data, reload }) {
     try {
       const body = { action: 'create_item', ...f };
       if (takesFile && file) { body.filename = file.name; body.data = await fileToBase64(file); }
-      if (await call(body)) { setF({ ...f, name: '' }); setFile(null); setFileKey(k => k + 1); reload(); }
+      const res = await quietCall(body);
+      if (!res.ok) { alert(res.data.error || 'Error'); return; }
+      setF({ ...f, name: '' }); setFile(null); setFileKey(k => k + 1);
+      if (f.type === 'Hat' && file && res.data.id) {
+        const t = await autoThumb(res.data.id, !!(res.data.model && res.data.model.ok), false);
+        if (!t.done) alert('Item created, but the picture was not made automatically (' + (t.reason || (res.data.model && res.data.model.reason) || 'unknown') + ').\nPress Render next to the item to add it by hand.');
+      }
+      reload();
     } finally { setBusy(false); }
   }
   return <>
@@ -474,7 +516,7 @@ function Catalog({ data, reload }) {
     <Card title='Items'>
       {!data.items.length ? <p className='muted'>No items.</p> : <table><thead><tr>{['#', 'Name', 'Type', 'Price', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td><img src={'/api/item-thumb?id=' + i.id} width='40' height='40' style={{ verticalAlign: 'middle', marginRight: 6, background: '#fff' }} onError={e => { e.target.style.display = 'none'; }} />{i.name}</td><td>{i.type}{i.summary && <> <span className='muted'>({i.summary.kind === 'clothing' ? i.summary.format + ' image' : i.summary.count + ' objects'}, {Math.round(i.size / 1024)} KB)</span> {i.summary.kind === 'clothing' ? <a href={'/api/item-image?id=' + i.id} target='_blank'>image</a> : <a href={'/api/package?id=' + i.id}>file</a>}</>}</td><td>R${num(i.price)}</td>
-          <td><button className='btn light' onClick={async () => { const p = window.prompt('New price for ' + i.name, i.price); if (p !== null && await call({ action: 'update_item', id: i.id, price: p })) reload(); }}>Price</button> <button className='btn light' onClick={() => pickAndUploadThumb(i.id, reload)}>Render</button> <button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
+          <td><button className='btn light' onClick={async () => { const p = window.prompt('New price for ' + i.name, i.price); if (p !== null && await call({ action: 'update_item', id: i.id, price: p })) reload(); }}>Price</button> <button className='btn light' onClick={() => renderButton(i, reload)}>Render</button> <button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
     </Card>
   </>;
 }
