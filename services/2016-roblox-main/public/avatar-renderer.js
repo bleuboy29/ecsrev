@@ -7,7 +7,7 @@
   window.__avatarRenderer = true;
 
   var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
-  var RENDERER_VERSION = '7';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
+  var RENDERER_VERSION = '8';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
@@ -145,6 +145,21 @@
     layers.forEach(function (im) { if (im) x.drawImage(im, 0, 0, TW, TH); });
     var t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
   }
+  // The hands are separate pieces of the arm mesh: returns 1 for every triangle that belongs to a hand (it stays skin colour)
+  function handTriangles(g) {
+    var parent = {}, keys = [], top = {};
+    function find(k) { if (parent[k] === undefined) parent[k] = k; while (parent[k] !== k) { parent[k] = parent[parent[k]]; k = parent[k]; } return k; }
+    for (var i = 0; i < g.pos.length; i += 3) keys.push(g.pos[i].toFixed(3) + ',' + g.pos[i + 1].toFixed(3) + ',' + g.pos[i + 2].toFixed(3));
+    for (var t = 0; t + 2 < keys.length; t += 3) { parent[find(keys[t + 1])] = find(keys[t]); parent[find(keys[t + 2])] = find(keys[t]); }
+    var minY = Infinity, maxY = -Infinity;
+    for (var v = 0; v < keys.length; v++) {
+      var y = g.pos[v * 3 + 1], c = find(keys[v]);
+      top[c] = top[c] === undefined ? y : Math.max(top[c], y); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+    var out = [];
+    for (var q = 0; q + 2 < keys.length; q += 3) out.push(top[find(keys[q])] < minY + (maxY - minY) * 0.45 ? 1 : 0);
+    return out;
+  }
   // every triangle gets the template square of the side it faces (front/back/left/right/top/bottom)
   function clothUV(g, rects, box, facing) {
     var uv = new Float32Array(g.pos.length / 3 * 2);
@@ -195,9 +210,15 @@
   function hatMesh(hat, head, unit, facing, textures) {
     var p = hat.place, r = p.rot, g = hat.geo;
     function turn(x, y, z) { return [r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z, r[2] * x + r[5] * y + r[8] * z]; }  // inverse rotation
+    var mid = [0, 0, 0];
+    if (p.center) for (var a = 0; a < 3; a++) {
+      var lo = Infinity, hi = -Infinity;
+      for (var j = a; j < g.pos.length; j += 3) { lo = Math.min(lo, g.pos[j]); hi = Math.max(hi, g.pos[j]); }
+      mid[a] = (lo + hi) / 2;
+    }
     var pos = [], nor = [];
     for (var i = 0; i < g.pos.length; i += 3) {
-      var v = turn(g.pos[i] * p.scale[0] + p.offset[0] - p.pos[0], g.pos[i + 1] * p.scale[1] + p.offset[1] - p.pos[1], g.pos[i + 2] * p.scale[2] + p.offset[2] - p.pos[2]);
+      var v = turn((g.pos[i] - mid[0]) * p.scale[0] + p.offset[0] - p.pos[0], (g.pos[i + 1] - mid[1]) * p.scale[1] + p.offset[1] - p.pos[1], (g.pos[i + 2] - mid[2]) * p.scale[2] + p.offset[2] - p.pos[2]);
       pos.push(head.x - facing * (v[2] + p.head[2]) * unit, head.y + (v[1] + p.head[1]) * unit, head.z + facing * (v[0] + p.head[0]) * unit);
       var n = turn(g.nor[i], g.nor[i + 1], g.nor[i + 2]);
       nor.push(-facing * n[2], n[1], facing * n[0]);
@@ -249,6 +270,11 @@
         if (t) textures.push(t);
         mat = t ? new THREE.MeshLambertMaterial({ map: t }) : new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
       } else mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
+      if (layers && kind === 'arm') {                               // no sleeve on the hands
+        var skin = new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
+        handTriangles(g).forEach(function (hand, n) { geo.addGroup(n * 3, 3, hand); });
+        mat = [mat, skin];
+      }
       root.add(new THREE.Mesh(geo, mat));
     });
     var all = new THREE.Box3(); Object.keys(meta).forEach(function (n) { all.union(meta[n].box); });
@@ -296,7 +322,7 @@
     cam.lookAt(h.x, h.y - 0.1, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(-2, 4, 0));
     var head = shot(scene, cam);
 
-    built.root.traverse(function (o) { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    built.root.traverse(function (o) { if (o.isMesh) { o.geometry.dispose(); [].concat(o.material).forEach(function (m) { m.dispose(); }); } });
     built.textures.forEach(function (t) { t.dispose(); });
     return { render: full, headshot: head };
   }
