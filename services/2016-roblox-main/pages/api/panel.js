@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { inspectRbxm } from '../../lib/rbxm';
 import { extractParts } from '../../lib/rbxmParts';
+import { findHatAssets, downloadAsset } from '../../lib/rbxmAssets';
+import { meshToObj } from '../../lib/robloxMesh';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 
@@ -12,6 +14,26 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 const SORTS = { id: 'id', username: 'username', created_at: 'created_at', robux: 'robux', tickets: 'tickets' };
+
+
+const isImage = b => b && b.length > 8 && ((b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8));
+
+// Reads the hat file, downloads its mesh + texture from Roblox ONCE and keeps them in our database (item_models).
+async function saveHatModel(itemId, file) {
+  const a = findHatAssets(file);
+  if (!a.meshId) return { ok: false, reason: 'no MeshId inside this file' };
+  const [meshBuf, texBuf] = await Promise.all([
+    downloadAsset(a.meshId),
+    a.textureId ? downloadAsset(a.textureId).catch(() => null) : Promise.resolve(null),
+  ]);
+  const obj = meshToObj(meshBuf);
+  const tex = isImage(texBuf) ? texBuf : null;
+  await pool.query(
+    `insert into public.item_models (item_id, obj, texture, mesh_id, texture_id) values ($1, $2, $3, $4, $5)
+     on conflict (item_id) do update set obj = excluded.obj, texture = excluded.texture, mesh_id = excluded.mesh_id, texture_id = excluded.texture_id, updated_at = now()`,
+    [itemId, obj, tex, a.meshId, a.textureId]);
+  return { ok: true, hasTexture: !!tex };
+}
 
 export default async function handler(req, res) {
   let session;
@@ -51,7 +73,7 @@ export default async function handler(req, res) {
         return res.json({ me: me.username, reports: rows });
       }
       if (tab === 'codes') return res.json({ me: me.username, codes: (await q('select * from public.promo_codes order by created_at desc')).rows });
-      if (tab === 'catalog') return res.json({ me: me.username, items: (await q('select i.*, f.size, f.filename, f.summary from public.catalog_items i left join public.item_files f on f.item_id = i.id where coalesce(i.hidden, false) = false order by i.id desc limit 200')).rows });
+      if (tab === 'catalog') return res.json({ me: me.username, items: (await q('select i.*, f.size, f.filename, f.summary, exists(select 1 from public.item_models m where m.item_id = i.id) as has_model from public.catalog_items i left join public.item_files f on f.item_id = i.id where coalesce(i.hidden, false) = false order by i.id desc limit 200')).rows });
       if (tab === 'security') return res.json({ me: me.username, log: (await q('select * from public.audit_log order by id desc limit 100')).rows });
       if (tab === 'system') {
         const s = (await q(`select (select count(*) from public."user") users, (select count(*) from public."user" where banned) banned,
@@ -218,14 +240,27 @@ export default async function handler(req, res) {
             [item.id, filename, file.length, file, JSON.stringify(summary)]);
         }
         await log('Created item', `${name} (#${item.id}${file ? ', ' + filename : ''})`);
-        break;
+        let model = null;
+        if (file && type === 'Hat') {
+          try { model = await saveHatModel(Number(item.id), file); }
+          catch (e) { model = { ok: false, reason: e.message || 'download failed' }; }
+        }
+        return res.json({ ok: true, id: Number(item.id), model });
       }
       case 'delete_item': {
         await q('delete from public.item_files where item_id = $1', [int(b.id)]);
         await q('delete from public.item_thumbs where item_id = $1', [int(b.id)]);
+        await q('delete from public.item_models where item_id = $1', [int(b.id)]);
         await q('delete from public.catalog_items where id = $1', [int(b.id)]);
         await log('Deleted item', `#${b.id}`);
         break;
+      }
+      case 'fetch_item_model': {
+        const id = int(b.id);
+        const f = (await q('select f.data from public.item_files f join public.catalog_items i on i.id = f.item_id where f.item_id = $1 and i.type = $2', [id, 'Hat'])).rows[0];
+        if (!f) return bad('This item has no hat file');
+        try { return res.json({ ok: true, model: await saveHatModel(id, Buffer.from(f.data)) }); }
+        catch (e) { return res.json({ ok: true, model: { ok: false, reason: e.message || 'download failed' } }); }
       }
       case 'set_item_thumb': {
         const id = int(b.id);
@@ -236,6 +271,7 @@ export default async function handler(req, res) {
         if (!(await q('select 1 from public.catalog_items where id = $1', [id])).rowCount) return bad('No such item');
         await q(`insert into public.item_thumbs (item_id, png) values ($1, $2)
                  on conflict (item_id) do update set png = excluded.png, updated_at = now()`, [id, png]);
+        if (/^[+-][xz]$/.test(String(b.front || ''))) await q('update public.item_models set front = $1 where item_id = $2', [b.front, id]);
         await log('Set item thumbnail', `#${id}`);
         break;
       }
