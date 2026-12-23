@@ -1,16 +1,15 @@
 // services/2016-roblox-main/public/avatar-renderer.js
-// Browser avatar renderer. Draws the player from /RIg.obj with their body colours (Three.js),
-// then uploads two PNGs (full body + headshot) to /api/avatar-render. Runs only when the avatar is "stale".
+// Browser avatar renderer. Draws the player from /RIg.obj with their body colours and the face from
+// /BaconRig1_diff.png (Three.js), then uploads two PNGs (full body + headshot) to /api/avatar-render.
+// Runs only when the avatar is "stale" (changed or never drawn).
 (function () {
   if (window.__avatarRenderer) return;
   window.__avatarRenderer = true;
 
-  // ---- settings you may need to tweak ----
-  var FACING_X = 1;          // +1: the rig's front looks towards +X. If the avatar is shown from behind, set to -1
+  var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-  var RIG_URL = '/RIg.obj';
-  // OBJ group -> which body part it is. side: legs/arms are split left/right by position
+  var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
   var PARTS = { BaconRig1: 'leg', BaconRig2: 'leg', BaconRig3: 'arm', BaconRig4: 'arm', BaconRig5: 'torso', BaconRig6: 'head' };
 
   var HEX = { 1:'F2F3F3',5:'D7C59A',9:'E8BAC8',18:'CC8E69',21:'C4281C',23:'0D69AC',24:'F5CD30',26:'1B2A35',28:'287F47',37:'4B974B',
@@ -30,25 +29,27 @@
     });
   }
 
-  // ---- tiny OBJ parser: returns { groupName: {pos:[], nor:[]} } as flat triangle lists ----
+  // ---- tiny OBJ parser: { group: {pos:[], nor:[], uv:[]} } as flat triangle lists ----
   function parseObj(text) {
-    var V = [], N = [], groups = {}, cur = null;
+    var V = [], N = [], T = [], groups = {}, cur = null;
     var lines = text.split('\n');
     for (var i = 0; i < lines.length; i++) {
       var l = lines[i].trim();
       if (l.charAt(0) === 'v' && l.charAt(1) === ' ') { var a = l.split(/\s+/); V.push([+a[1], +a[2], +a[3]]); }
       else if (l.indexOf('vn ') === 0) { var b = l.split(/\s+/); N.push([+b[1], +b[2], +b[3]]); }
-      else if (l.indexOf('g ') === 0 || l.indexOf('o ') === 0) { var name = l.slice(2).trim(); cur = groups[name] = groups[name] || { pos: [], nor: [] }; }
+      else if (l.indexOf('vt ') === 0) { var c = l.split(/\s+/); T.push([+c[1], +c[2]]); }
+      else if (l.indexOf('g ') === 0 || l.indexOf('o ') === 0) { var name = l.slice(2).trim(); cur = groups[name] = groups[name] || { pos: [], nor: [], uv: [] }; }
       else if (l.indexOf('f ') === 0 && cur) {
         var t = l.split(/\s+/).slice(1).map(function (x) {
-          var p = x.split('/'), vi = parseInt(p[0], 10), ni = p[2] ? parseInt(p[2], 10) : 0;
-          return { v: V[vi < 0 ? V.length + vi : vi - 1], n: ni ? N[ni < 0 ? N.length + ni : ni - 1] : null };
+          var p = x.split('/'), vi = parseInt(p[0], 10), ti = p[1] ? parseInt(p[1], 10) : 0, ni = p[2] ? parseInt(p[2], 10) : 0;
+          return { v: V[vi < 0 ? V.length + vi : vi - 1], t: ti ? T[ti < 0 ? T.length + ti : ti - 1] : null, n: ni ? N[ni < 0 ? N.length + ni : ni - 1] : null };
         });
         for (var k = 1; k < t.length - 1; k++) {
           [t[0], t[k], t[k + 1]].forEach(function (q) {
             if (!q.v) return;
             cur.pos.push(q.v[0], q.v[1], q.v[2]);
             var n = q.n || [0, 1, 0]; cur.nor.push(n[0], n[1], n[2]);
+            var u = q.t || [0, 0]; cur.uv.push(u[0], u[1]);
           });
         }
       }
@@ -56,28 +57,83 @@
     return groups;
   }
 
+  function loadImage(url) {
+    return new Promise(function (ok) {
+      var im = new Image();
+      im.onload = function () { ok(im); };
+      im.onerror = function () { ok(null); };       // no texture -> avatar is drawn without a face, nothing breaks
+      im.src = url;
+    });
+  }
+
   function loadRig() {
-    if (!rigPromise) rigPromise = fetch(RIG_URL).then(function (r) { if (!r.ok) throw new Error('rig ' + r.status); return r.text(); }).then(parseObj);
+    if (!rigPromise) {
+      rigPromise = Promise.all([
+        fetch(RIG_URL).then(function (r) { if (!r.ok) throw new Error('rig ' + r.status); return r.text(); }).then(parseObj),
+        loadImage(TEX_URL),
+      ]).then(function (res) {
+        var im = res[1], orig = null;
+        if (im) {
+          var c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+          var x = c.getContext('2d'); x.drawImage(im, 0, 0);
+          try { orig = x.getImageData(0, 0, c.width, c.height); } catch (e) { orig = null; }
+        }
+        return { groups: res[0], tex: orig };
+      });
+    }
     return rigPromise;
   }
 
-  function buildAvatar(groups, colors) {
-    var root = new THREE.Group();
-    var info = {};
-    // centre of every part (used to decide left/right and where the head is)
-    var meta = {};
+  // face pixels = dark pixels of the texture
+  function darkness(d, i) { var lum = (d[i] + d[i + 1] + d[i + 2]) / 3; return Math.max(0, Math.min(1, (150 - lum) / 70)) * (d[i + 3] / 255); }
+
+  // Which way does the face look? Sum of normals of head triangles that sit on dark texture pixels.
+  function detectFacing(head, tex) {
+    if (!head || !tex) return FACING_DEFAULT;
+    var W = tex.width, H = tex.height, d = tex.data, sx = 0;
+    for (var i = 0; i + 8 < head.pos.length; i += 9) {
+      var uv = head.uv.slice(i / 9 * 6, i / 9 * 6 + 6);
+      var u0 = Math.min(uv[0], uv[2], uv[4]), u1 = Math.max(uv[0], uv[2], uv[4]), v0 = Math.min(uv[1], uv[3], uv[5]), v1 = Math.max(uv[1], uv[3], uv[5]);
+      var dark = 0;
+      for (var a = 0; a <= 6; a++) for (var b = 0; b <= 6; b++) {
+        var px = Math.min(W - 1, Math.floor((u0 + (u1 - u0) * a / 6) * W)), py = Math.min(H - 1, Math.floor((1 - (v0 + (v1 - v0) * b / 6)) * H));
+        if (darkness(d, (py * W + px) * 4) > 0.5) dark++;
+      }
+      if (!dark) continue;
+      var p = head.pos, e1 = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]], e2 = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+      var nx = e1[1] * e2[2] - e1[2] * e2[1];                   // x part of the face normal; sign depends on winding, fixed below with vertex normals
+      var vn = head.nor[i] + head.nor[i + 3] + head.nor[i + 6];
+      sx += (vn !== 0 ? Math.sign(vn) : Math.sign(nx)) * dark;
+    }
+    return sx === 0 ? FACING_DEFAULT : (sx > 0 ? 1 : -1);
+  }
+
+  // head texture: head colour everywhere, face drawn on top (dark texture pixels)
+  function headTexture(tex, colorHex) {
+    if (!tex) return null;
+    var c = document.createElement('canvas'); c.width = tex.width; c.height = tex.height;
+    var x = c.getContext('2d'), out = x.createImageData(tex.width, tex.height), d = tex.data, o = out.data;
+    var col = new THREE.Color(colorHex), r = col.r * 255, g = col.g * 255, b = col.b * 255;
+    for (var i = 0; i < d.length; i += 4) {
+      var a = darkness(d, i);
+      o[i] = r * (1 - a) + d[i] * a; o[i + 1] = g * (1 - a) + d[i + 1] * a; o[i + 2] = b * (1 - a) + d[i + 2] * a; o[i + 3] = 255;
+    }
+    x.putImageData(out, 0, 0);
+    var t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
+  }
+
+  function buildAvatar(rig, colors, facing) {
+    var groups = rig.groups, root = new THREE.Group(), meta = {}, textures = [];
     Object.keys(PARTS).forEach(function (name) {
-      var g = groups[name]; if (!g || !g.pos.length) return;       // missing part is simply skipped
+      var g = groups[name]; if (!g || !g.pos.length) return;       // a missing part is simply skipped
       var box = new THREE.Box3();
       for (var i = 0; i < g.pos.length; i += 3) box.expandByPoint(new THREE.Vector3(g.pos[i], g.pos[i + 1], g.pos[i + 2]));
       meta[name] = { box: box, c: box.getCenter(new THREE.Vector3()) };
     });
     var torsoZ = meta.BaconRig5 ? meta.BaconRig5.c.z : 0;
-    // character's right-hand side along Z: facing +X means right is +Z
-    var rightSign = FACING_X;
     Object.keys(meta).forEach(function (name) {
       var kind = PARTS[name], key;
-      var isRight = (meta[name].c.z - torsoZ) * rightSign > 0;
+      var isRight = (meta[name].c.z - torsoZ) * facing > 0;       // facing +X: the character's right side is +Z
       if (kind === 'leg') key = isRight ? 'rightLegColorId' : 'leftLegColorId';
       else if (kind === 'arm') key = isRight ? 'rightArmColorId' : 'leftArmColorId';
       else if (kind === 'torso') key = 'torsoColorId';
@@ -85,45 +141,48 @@
       var g = groups[name], geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.nor, 3));
-      var mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) }));
-      root.add(mesh);
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+      var mat;
+      if (kind === 'head') {
+        var t = headTexture(rig.tex, hexOf(colors[key]));
+        if (t) textures.push(t);
+        mat = t ? new THREE.MeshLambertMaterial({ map: t }) : new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
+      } else mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
+      root.add(new THREE.Mesh(geo, mat));
     });
-    info.head = meta.BaconRig6 ? meta.BaconRig6.c.clone() : new THREE.Vector3();
     var all = new THREE.Box3(); Object.keys(meta).forEach(function (n) { all.union(meta[n].box); });
-    info.body = all.getCenter(new THREE.Vector3());
-    info.height = all.max.y - all.min.y;
-    return { root: root, info: info };
+    return { root: root, textures: textures, head: meta.BaconRig6 ? meta.BaconRig6.c.clone() : new THREE.Vector3(),
+             body: all.getCenter(new THREE.Vector3()), height: all.max.y - all.min.y };
   }
 
-  function shot(scene, camera) {
-    renderer.render(scene, camera);
-    return renderer.domElement.toDataURL('image/png');
-  }
+  function shot(scene, camera) { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }
 
-  function drawBoth(groups, colors) {
+  function drawBoth(rig, colors) {
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE); renderer.setClearColor(0x000000, 0);
     }
-    var built = buildAvatar(groups, colors), scene = new THREE.Scene();
+    var facing = detectFacing(rig.groups.BaconRig6, rig.tex);
+    var built = buildAvatar(rig, colors, facing), scene = new THREE.Scene();
     scene.add(built.root);
     scene.add(new THREE.AmbientLight(0xffffff, 0.8));
     var sun = new THREE.DirectionalLight(0xffffff, 0.55); scene.add(sun);
     var cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
 
-    // full body: slightly turned, like the Roblox avatar picture
-    var b = built.info.body, d = built.info.height * 2.4, yaw = -0.45;
-    cam.position.set(b.x + FACING_X * Math.cos(yaw) * d, b.y + built.info.height * 0.08, b.z + Math.sin(yaw) * d * FACING_X);
+    // full body, slightly turned like the Roblox avatar picture
+    var b = built.body, d = built.height * 2.4, yaw = -0.45;
+    cam.position.set(b.x + facing * Math.cos(yaw) * d, b.y + built.height * 0.08, b.z + Math.sin(yaw) * d * facing);
     cam.lookAt(b); sun.position.copy(cam.position).add(new THREE.Vector3(0, 6, 0));
     var full = shot(scene, cam);
 
-    // headshot: straight at the head
-    var h = built.info.head;
-    cam.position.set(h.x + FACING_X * 5.6, h.y + 0.1, h.z);
+    // headshot: straight at the face
+    var h = built.head;
+    cam.position.set(h.x + facing * 5.6, h.y + 0.1, h.z);
     cam.lookAt(h.x, h.y - 0.05, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(0, 4, 0));
     var head = shot(scene, cam);
 
     built.root.traverse(function (o) { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    built.textures.forEach(function (t) { t.dispose(); });
     return { render: full, headshot: head };
   }
 
@@ -136,8 +195,8 @@
       var s = await r.json();
       if (!s.stale) return;
       THREE = await loadThree();
-      var groups = await loadRig();
-      var out = drawBoth(groups, s.bodyColors || {});
+      var rig = await loadRig();
+      var out = drawBoth(rig, s.bodyColors || {});
       await fetch('/api/avatar-render', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: s.version, render: out.render, headshot: out.headshot }),
@@ -147,5 +206,5 @@
   }
 
   tick();
-  setInterval(tick, 5000);      // after "Save Changes" on the Character page the new picture is drawn within a few seconds
+  setInterval(tick, 5000);
 })();
