@@ -7,7 +7,7 @@
   window.__avatarRenderer = true;
 
   var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
-  var RENDERER_VERSION = '5';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
+  var RENDERER_VERSION = '6';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
@@ -123,7 +123,61 @@
     var t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
   }
 
-  function buildAvatar(rig, colors, facing) {
+  // ---- clothes: Roblox 585x559 shirt/pants template, drawn onto the body parts ----
+  var TW = 585, TH = 559;
+  var TORSO_RECTS = { front: [231, 74, 128, 128], back: [427, 74, 128, 128], right: [165, 74, 64, 128], left: [361, 74, 64, 128], top: [231, 8, 128, 64], bottom: [231, 204, 128, 64] };
+  function limbRects(isRight) {
+    var x = isRight ? { left: 19, back: 85, right: 151, front: 217 } : { front: 308, left: 374, back: 440, right: 506 };
+    var top = isRight ? 217 : 308;
+    return { front: [x.front, 355, 64, 128], back: [x.back, 355, 64, 128], right: [x.right, 355, 64, 128], left: [x.left, 355, 64, 128], top: [top, 289, 64, 64], bottom: [top, 487, 64, 64] };
+  }
+  function loadClothes(s) {
+    var out = { shirt: null, pants: null };
+    var jobs = [];
+    if (s.shirt) jobs.push(loadImage('/api/item-image?id=' + s.shirt).then(function (im) { out.shirt = im; }));
+    if (s.pants) jobs.push(loadImage('/api/item-image?id=' + s.pants).then(function (im) { out.pants = im; }));
+    return Promise.all(jobs).then(function () { return out; });
+  }
+  // body colour everywhere, then the clothes on top (pants first, shirt over them)
+  function clothTexture(colorHex, layers) {
+    var c = document.createElement('canvas'); c.width = TW; c.height = TH;
+    var x = c.getContext('2d'); x.fillStyle = colorHex; x.fillRect(0, 0, TW, TH);
+    layers.forEach(function (im) { if (im) x.drawImage(im, 0, 0, TW, TH); });
+    var t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
+  }
+  // every triangle gets the template square of the side it faces (front/back/left/right/top/bottom)
+  function clothUV(g, rects, box, facing) {
+    var uv = new Float32Array(g.pos.length / 3 * 2);
+    var xa = facing > 0 ? box.min.x : -box.max.x, xb = facing > 0 ? box.max.x : -box.min.x;
+    var sa = facing > 0 ? box.min.z : -box.max.z, sb = facing > 0 ? box.max.z : -box.min.z;
+    var ya = box.min.y, yb = box.max.y;
+    var xr = (xb - xa) || 1, sr = (sb - sa) || 1, yr = (yb - ya) || 1;
+    function cl(v) { return Math.max(0.012, Math.min(0.988, v)); }
+    for (var t = 0; t + 8 < g.pos.length; t += 9) {
+      var nx = g.nor[t] + g.nor[t + 3] + g.nor[t + 6], ny = g.nor[t + 1] + g.nor[t + 4] + g.nor[t + 7], nz = g.nor[t + 2] + g.nor[t + 5] + g.nor[t + 8];
+      var nf = nx * facing, ns = nz * facing, face;
+      if (Math.abs(ny) >= Math.abs(nf) && Math.abs(ny) >= Math.abs(ns)) face = ny > 0 ? 'top' : 'bottom';
+      else if (Math.abs(nf) >= Math.abs(ns)) face = nf > 0 ? 'front' : 'back';
+      else face = ns > 0 ? 'right' : 'left';
+      var R = rects[face];
+      for (var k = 0; k < 3; k++) {
+        var p = t + k * 3, xf = g.pos[p] * facing, s = g.pos[p + 2] * facing, y = g.pos[p + 1], u, v;
+        if (face === 'front') { u = (sb - s) / sr; v = (yb - y) / yr; }
+        else if (face === 'back') { u = (s - sa) / sr; v = (yb - y) / yr; }
+        else if (face === 'right') { u = (xf - xa) / xr; v = (yb - y) / yr; }
+        else if (face === 'left') { u = (xb - xf) / xr; v = (yb - y) / yr; }
+        else if (face === 'top') { u = (sb - s) / sr; v = (xf - xa) / xr; }
+        else { u = (sb - s) / sr; v = (xb - xf) / xr; }
+        u = cl(u); v = cl(v);
+        var i2 = (t / 3 + k) * 2;
+        uv[i2] = (R[0] + u * R[2]) / TW;
+        uv[i2 + 1] = 1 - (R[1] + v * R[3]) / TH;
+      }
+    }
+    return uv;
+  }
+
+  function buildAvatar(rig, colors, facing, clothes) {
     var groups = rig.groups, root = new THREE.Group(), meta = {}, textures = [];
     Object.keys(PARTS).forEach(function (name) {
       var g = groups[name]; if (!g || !g.pos.length) return;       // a missing part is simply skipped
@@ -143,8 +197,19 @@
       geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.nor, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
-      var mat;
-      if (kind === 'head') {
+      var mat, layers = null, rects = null;
+      if (clothes && (clothes.shirt || clothes.pants) && kind !== 'head') {
+        if (kind === 'torso') { rects = TORSO_RECTS; layers = [clothes.pants, clothes.shirt]; }
+        else if (kind === 'arm') { rects = limbRects(isRight); layers = [clothes.shirt]; }
+        else { rects = limbRects(isRight); layers = [clothes.pants]; }
+        if (!layers.some(Boolean)) { layers = null; rects = null; }
+      }
+      if (layers) {
+        var ct = clothTexture(hexOf(colors[key]), layers);
+        textures.push(ct);
+        geo.setAttribute('uv', new THREE.BufferAttribute(clothUV(g, rects, meta[name].box, facing), 2));
+        mat = new THREE.MeshLambertMaterial({ map: ct });
+      } else if (kind === 'head') {
         var t = headTexture(rig.tex, hexOf(colors[key]));
         if (t) textures.push(t);
         mat = t ? new THREE.MeshLambertMaterial({ map: t }) : new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
@@ -158,28 +223,28 @@
 
   function shot(scene, camera) { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }
 
-  function drawBoth(rig, colors) {
+  function drawBoth(rig, colors, clothes) {
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE); renderer.setClearColor(0x000000, 0);
     }
     var facing = detectFacing(rig.groups.BaconRig6, rig.tex);
-    var built = buildAvatar(rig, colors, facing), scene = new THREE.Scene();
+    var built = buildAvatar(rig, colors, facing, clothes), scene = new THREE.Scene();
     scene.add(built.root);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-    var sun = new THREE.DirectionalLight(0xffffff, 0.55); scene.add(sun);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b8b8, 0.55));     // soft base light, total stays below 1 so colours are not burnt out
+    var sun = new THREE.DirectionalLight(0xffffff, 0.45); scene.add(sun);
     var cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
 
     // full body, slightly turned like the Roblox avatar picture
     var b = built.body, d = built.height * 2.4, yaw = -0.45;
     cam.position.set(b.x + facing * Math.cos(yaw) * d, b.y + built.height * 0.08, b.z + Math.sin(yaw) * d * facing);
-    cam.lookAt(b); sun.position.copy(cam.position).add(new THREE.Vector3(0, 6, 0));
+    cam.lookAt(b); sun.position.copy(cam.position).add(new THREE.Vector3(-3, 6, 0));
     var full = shot(scene, cam);
 
     // headshot: close-up, head turned a bit to the side like the Roblox headshot
     var h = built.head, hd = 3.3, hy = 0.15;
     cam.position.set(h.x + facing * Math.cos(hy) * hd, h.y + 0.05, h.z + Math.sin(hy) * hd * facing);
-    cam.lookAt(h.x, h.y - 0.1, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(0, 4, 0));
+    cam.lookAt(h.x, h.y - 0.1, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(-2, 4, 0));
     var head = shot(scene, cam);
 
     built.root.traverse(function (o) { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
@@ -202,7 +267,8 @@
       if (!s.stale) return;
       THREE = await loadThree();
       var rig = await loadRig();
-      var out = drawBoth(rig, s.bodyColors || {});
+      var clothes = await loadClothes(s);
+      var out = drawBoth(rig, s.bodyColors || {}, clothes);
       await fetch('/api/avatar-render', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: s.version, render: out.render, headshot: out.headshot }),
