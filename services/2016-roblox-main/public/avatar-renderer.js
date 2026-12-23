@@ -7,7 +7,8 @@
   window.__avatarRenderer = true;
 
   var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
-  var RENDERER_VERSION = '5';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
+  var RIG_ITEM_ID = 9;           // catalog item "Default Rig" (/catalog/9/Default-Rig): worn -> the Bacon rig from RIg.obj, not worn -> classic blocky avatar
+  var RENDERER_VERSION = '6';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
@@ -123,6 +124,83 @@
     var t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
   }
 
+
+  // ---- pose (like the Roblox thumbnail): arms out and a bit forward, legs slightly apart ----
+  // described in the character's own frame (front = +Z, character's right = -X)
+  function localPose(kind, isRight) {
+    var e = kind === 'arm' ? new THREE.Euler(-0.3, 0, isRight ? -0.6 : 0.6)
+                           : new THREE.Euler(isRight ? -0.15 : 0.1, 0, isRight ? -0.12 : 0.12);
+    return new THREE.Quaternion().setFromEuler(e);
+  }
+  // same pose for the rig, whose front is +X or -X (facing): turn it into the rig's world axes
+  function worldPose(kind, isRight, facing) {
+    var F = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), facing * Math.PI / 2);
+    return F.clone().multiply(localPose(kind, isRight)).multiply(F.clone().invert());
+  }
+
+  // rounded box (soft cube like the Roblox thumbnail)
+  function rbox(w, h, d, r) {
+    r = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
+    var W = w - 2 * r, H = h - 2 * r, sh = new THREE.Shape();
+    sh.moveTo(-W / 2, -H / 2); sh.lineTo(W / 2, -H / 2); sh.lineTo(W / 2, H / 2); sh.lineTo(-W / 2, H / 2); sh.closePath();
+    var g = new THREE.ExtrudeGeometry(sh, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 3, steps: 1 });
+    g.translate(0, 0, -(d - 2 * r) / 2);
+    return g;
+  }
+
+  // the face (eyes + smile) cut out of the rig texture, as a transparent sticker for the classic head
+  function faceDecal(tex, headW, headH) {
+    if (!tex) return null;
+    var W = tex.width, H = tex.height, d = tex.data;
+    var x0 = Math.floor(0.881 * W), x1 = Math.ceil(0.994 * W), y0 = Math.floor((1 - 0.959) * H), y1 = Math.ceil((1 - 0.771) * H);
+    var bx0 = 1e9, bx1 = -1, by0 = 1e9, by1 = -1;
+    for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) {
+      if (darkness(d, (y * W + x) * 4) > 0.3) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+    }
+    if (bx1 < 0) return null;
+    bx0 -= 2; by0 -= 2; bx1 += 2; by1 += 2;
+    var cw = bx1 - bx0 + 1, ch = by1 - by0 + 1;
+    var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    var cx = c.getContext('2d'), out = cx.createImageData(cw, ch);
+    for (var yy = 0; yy < ch; yy++) for (var xx = 0; xx < cw; xx++) {
+      var a = darkness(d, ((by0 + yy) * W + (bx0 + xx)) * 4), o = (yy * cw + xx) * 4;
+      out.data[o] = out.data[o + 1] = out.data[o + 2] = 10; out.data[o + 3] = Math.round(a * 255);
+    }
+    cx.putImageData(out, 0, 0);
+    var t = new THREE.CanvasTexture(c); t.needsUpdate = true;
+    var iw = x1 - x0, ih = y1 - y0;
+    var plane = new THREE.Mesh(new THREE.PlaneGeometry(headW * cw / iw, headH * ch / ih),
+      new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+    plane.userData.offx = ((bx0 + bx1) / 2 - (x0 + x1) / 2) / iw * headW;
+    plane.userData.offy = -((by0 + by1) / 2 - (y0 + y1) / 2) / ih * headH;
+    plane.userData.tex = t;
+    return plane;
+  }
+
+  // classic blocky R6 avatar, used when the Default Rig is NOT worn
+  function buildClassic(rig, colors) {
+    var root = new THREE.Group(), textures = [];
+    function mat(id) { return new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(id)) }); }
+    var torso = new THREE.Mesh(rbox(2, 2, 1, 0.12), mat(colors.torsoColorId)); torso.position.set(0, 3, 0); root.add(torso);
+    var hw = 1.5, hh = 1.3, hdp = 1.3, hy = 4 + hh / 2 + 0.03;
+    var head = new THREE.Mesh(rbox(hw, hh, hdp, 0.3), mat(colors.headColorId)); head.position.set(0, hy, 0); root.add(head);
+    var face = faceDecal(rig.tex, hw, hh);
+    if (face) { face.position.set(face.userData.offx, hy + face.userData.offy, hdp / 2 + 0.01); root.add(face); textures.push(face.userData.tex); }
+    function limb(kind, isRight, id, px, py, len) {
+      var holder = new THREE.Group(); holder.position.set(px, py, 0);
+      var m = new THREE.Mesh(rbox(1, 2, 1, 0.1), mat(id)); m.position.set(0, -len, 0); holder.add(m);
+      holder.quaternion.copy(localPose(kind, isRight)); root.add(holder);
+    }
+    limb('arm', true, colors.rightArmColorId, -1.5, 3.8, 0.8);
+    limb('arm', false, colors.leftArmColorId, 1.5, 3.8, 0.8);
+    limb('leg', true, colors.rightLegColorId, -0.5, 1.9, 0.9);
+    limb('leg', false, colors.leftLegColorId, 0.5, 1.9, 0.9);
+    root.rotation.y = Math.PI / 2;                                  // front -> +X, the same as facing = +1
+    root.updateMatrixWorld(true);
+    var all = new THREE.Box3().setFromObject(root), hb = new THREE.Box3().setFromObject(head);
+    return { root: root, textures: textures, head: hb.getCenter(new THREE.Vector3()), headW: hw, body: all.getCenter(new THREE.Vector3()), height: all.max.y - all.min.y };
+  }
+
   function buildAvatar(rig, colors, facing) {
     var groups = rig.groups, root = new THREE.Group(), meta = {}, textures = [];
     Object.keys(PARTS).forEach(function (name) {
@@ -149,35 +227,41 @@
         if (t) textures.push(t);
         mat = t ? new THREE.MeshLambertMaterial({ map: t }) : new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
       } else mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(hexOf(colors[key])) });
-      root.add(new THREE.Mesh(geo, mat));
+      var mesh = new THREE.Mesh(geo, mat);
+      if (kind === 'arm' || kind === 'leg') {
+        var bb = meta[name].box, pv = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.max.y - (kind === 'arm' ? 0.2 : 0), (bb.min.z + bb.max.z) / 2);
+        var holder = new THREE.Group(); holder.position.copy(pv); mesh.position.copy(pv).negate(); holder.add(mesh);
+        holder.quaternion.copy(worldPose(kind, isRight, facing)); root.add(holder);
+      } else root.add(mesh);
     });
     var all = new THREE.Box3(); Object.keys(meta).forEach(function (n) { all.union(meta[n].box); });
-    return { root: root, textures: textures, head: meta.BaconRig6 ? meta.BaconRig6.c.clone() : new THREE.Vector3(),
+    return { root: root, textures: textures, headW: meta.BaconRig6 ? meta.BaconRig6.box.getSize(new THREE.Vector3()).z : 1.17, head: meta.BaconRig6 ? meta.BaconRig6.c.clone() : new THREE.Vector3(),
              body: all.getCenter(new THREE.Vector3()), height: all.max.y - all.min.y };
   }
 
   function shot(scene, camera) { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }
 
-  function drawBoth(rig, colors) {
+  function drawBoth(rig, colors, wearing) {
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE); renderer.setClearColor(0x000000, 0);
     }
-    var facing = detectFacing(rig.groups.BaconRig6, rig.tex);
-    var built = buildAvatar(rig, colors, facing), scene = new THREE.Scene();
+    var useRig = (wearing || []).map(Number).indexOf(RIG_ITEM_ID) >= 0;      // Default Rig worn?
+    var facing = useRig ? detectFacing(rig.groups.BaconRig6, rig.tex) : 1;
+    var built = useRig ? buildAvatar(rig, colors, facing) : buildClassic(rig, colors), scene = new THREE.Scene();
     scene.add(built.root);
     scene.add(new THREE.AmbientLight(0xffffff, 0.8));
     var sun = new THREE.DirectionalLight(0xffffff, 0.55); scene.add(sun);
     var cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
 
     // full body, slightly turned like the Roblox avatar picture
-    var b = built.body, d = built.height * 2.4, yaw = -0.45;
+    var b = built.body, d = built.height * 2.6, yaw = -0.45;
     cam.position.set(b.x + facing * Math.cos(yaw) * d, b.y + built.height * 0.08, b.z + Math.sin(yaw) * d * facing);
     cam.lookAt(b); sun.position.copy(cam.position).add(new THREE.Vector3(0, 6, 0));
     var full = shot(scene, cam);
 
     // headshot: close-up, head turned a bit to the side like the Roblox headshot
-    var h = built.head, hd = 3.3, hy = 0.15;
+    var h = built.head, hd = (built.headW || 1.17) * 2.8, hy = 0.15;
     cam.position.set(h.x + facing * Math.cos(hy) * hd, h.y + 0.05, h.z + Math.sin(hy) * hd * facing);
     cam.lookAt(h.x, h.y - 0.1, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(0, 4, 0));
     var head = shot(scene, cam);
@@ -202,7 +286,7 @@
       if (!s.stale) return;
       THREE = await loadThree();
       var rig = await loadRig();
-      var out = drawBoth(rig, s.bodyColors || {});
+      var out = drawBoth(rig, s.bodyColors || {}, s.wearing || []);
       await fetch('/api/avatar-render', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: s.version, render: out.render, headshot: out.headshot }),
