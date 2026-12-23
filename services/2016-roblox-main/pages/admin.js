@@ -34,6 +34,7 @@ const css = `
 .adm .grid2{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;align-items:start}
 @media(max-width:800px){.adm .grid,.adm .grid2{grid-template-columns:1fr}}
 .adm .avatar{width:100%;aspect-ratio:1;background:#eaeef2;border-radius:4px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.adm .avatar img{width:55%;aspect-ratio:1;border-radius:50%;object-fit:cover;background:#bbb}
 .adm .avatar i{width:55%;aspect-ratio:1;border-radius:50%;background:#bbb}
 .adm .banner{background:#4a86bd;color:#fff;font-size:20px;padding:12px 20px;margin:-18px -20px 16px}
 .adm .kv td:first-child{color:#6c757d;width:42%}
@@ -231,7 +232,7 @@ function Manage({ id, onBack }) {
     {view === 'summary' ? <>
       <div className='grid'>
         <Card title={u.username}>
-          <div className='avatar'><i /></div>
+          <div className='avatar'><img src={`/api/avatar-image?id=${u.id}&type=headshot`} alt='' onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.nextSibling.style.display = 'block'; }} /><i style={{ display: 'none' }} /></div>
           <span className={'tag ' + (owner ? '' : 'grey')}>{owner ? 'Owner' : 'Player'}</span> <span className={'tag ' + (u.banned ? 'red' : 'green')}>{u.banned ? 'Banned' : 'Account OK'}</span>
           <p><a href={`/users/${u.id}/profile`}>View Profile</a></p>
         </Card>
@@ -390,22 +391,47 @@ function ImportPackage({ reload }) {
   </Card>;
 }
 
+async function fileToBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(bin);
+}
+
 function Catalog({ data, reload }) {
   const [f, setF] = useState({ name: '', type: 'Hat', price: '0' });
+  const [file, setFile] = useState(null);
+  const [fileKey, setFileKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const isClothes = f.type === 'Shirt' || f.type === 'Pants';
+  const takesFile = isClothes || f.type === 'Hat';
+  async function create() {
+    setBusy(true);
+    try {
+      const body = { action: 'create_item', ...f };
+      if (takesFile && file) { body.filename = file.name; body.data = await fileToBase64(file); }
+      if (await call(body)) { setF({ ...f, name: '' }); setFile(null); setFileKey(k => k + 1); reload(); }
+    } finally { setBusy(false); }
+  }
   return <>
     <h1>Catalog</h1>
     <Card title='Create item'>
       <div className='row'>
         <div><label>Name</label><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div>
-        <div><label>Type</label><select value={f.type} onChange={e => setF({ ...f, type: e.target.value })}>{['Hat', 'Shirt', 'Pants', 'Face', 'Gear'].map(t => <option key={t}>{t}</option>)}</select></div>
+        <div><label>Type</label><select value={f.type} onChange={e => { setF({ ...f, type: e.target.value }); setFile(null); setFileKey(k => k + 1); }}>{['Hat', 'Shirt', 'Pants', 'Face', 'Gear'].map(t => <option key={t}>{t}</option>)}</select></div>
         <div><label>Price (Robux)</label><input type='number' value={f.price} onChange={e => setF({ ...f, price: e.target.value })} /></div>
       </div>
-      <button className='btn' onClick={async () => { if (await call({ action: 'create_item', ...f })) { setF({ ...f, name: '' }); reload(); } }}>Create item</button>
+      {takesFile && <>
+        <label>{isClothes ? 'Image (.png or .jpg, Roblox ' + f.type.toLowerCase() + ' template 585x559, up to 1.5 MB)' : 'File (.rbxm or .rbxmx, up to 3 MB)'}</label>
+        <input key={fileKey} type='file' accept={isClothes ? '.png,.jpg,.jpeg,image/png,image/jpeg' : '.rbxm,.rbxmx'} onChange={e => setFile(e.target.files[0] || null)} />
+        {isClothes && <p className='muted'>The picture is put on the avatar body (torso, arms, legs) when a player wears it.</p>}
+      </>}
+      <button className='btn' disabled={busy} onClick={create}>{busy ? 'Creating...' : 'Create item'}</button>
     </Card>
     <ImportPackage reload={reload} />
     <Card title='Items'>
       {!data.items.length ? <p className='muted'>No items.</p> : <table><thead><tr>{['#', 'Name', 'Type', 'Price', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-        <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td>{i.name}</td><td>{i.type}{i.summary && <> <span className='muted'>({i.summary.count} objects, {Math.round(i.size / 1024)} KB)</span> <a href={'/api/package?id=' + i.id}>file</a></>}</td><td>R${num(i.price)}</td>
+        <tbody>{data.items.map(i => <tr key={i.id}><td>{i.id}</td><td>{i.name}</td><td>{i.type}{i.summary && <> <span className='muted'>({i.summary.kind === 'clothing' ? i.summary.format + ' image' : i.summary.count + ' objects'}, {Math.round(i.size / 1024)} KB)</span> {i.summary.kind === 'clothing' ? <a href={'/api/item-image?id=' + i.id} target='_blank'>image</a> : <a href={'/api/package?id=' + i.id}>file</a>}</>}</td><td>R${num(i.price)}</td>
           <td><button className='btn light' onClick={async () => { const p = window.prompt('New price for ' + i.name, i.price); if (p !== null && await call({ action: 'update_item', id: i.id, price: p })) reload(); }}>Price</button> <button className='btn light' onClick={async () => { if (await call({ action: 'delete_item', id: i.id })) reload(); }}>Delete</button></td></tr>)}</tbody></table>}
     </Card>
   </>;
