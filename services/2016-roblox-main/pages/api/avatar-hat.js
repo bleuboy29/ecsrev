@@ -4,6 +4,20 @@ import { findHatPlacement } from '../../lib/rbxmHat';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 
+// Old meshes (version 1.xx: three separate vertices for every face) keep the texture V the other way up,
+// so lib/robloxMesh.js saved them upside down. Turn it back here, no need to download the model again.
+function fixUv(obj) {
+  const lines = obj.split('\n');
+  const verts = lines.filter(l => l.startsWith('v ')).length;
+  const faces = lines.filter(l => l.startsWith('f ')).length;
+  if (verts !== faces * 3) return obj;
+  return lines.map(l => {
+    if (!l.startsWith('vt ')) return l;
+    const [, u, v] = l.split(' ');
+    return `vt ${u} ${1 - Number(v)}`;
+  }).join('\n');
+}
+
 export default async function handler(req, res) {
   const id = Number(req.query.id);
   if (!Number.isSafeInteger(id) || id <= 0) return res.status(404).end();
@@ -19,8 +33,8 @@ export default async function handler(req, res) {
       const t = Buffer.from(r.texture);
       texture = `data:image/${t[0] === 0x89 ? 'png' : 'jpeg'};base64,${t.toString('base64')}`;
     }
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    return res.status(200).json({ obj: r.obj, texture, place: findHatPlacement(Buffer.from(r.data)) });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ obj: fixUv(r.obj), texture, place: findHatPlacement(Buffer.from(r.data)) });
   } catch (e) {
     console.error('avatar-hat:', e);
     return res.status(500).end();
