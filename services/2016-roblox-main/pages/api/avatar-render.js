@@ -37,9 +37,11 @@ export default async function handler(req, res) {
       const wearing = (r.wearing || []).map(Number);
       let shirt = null, pants = null, hats = [];
       if (wearing.length) {
+        // only bought items are drawn
         const rows = (await pool.query(
           `select i.id, i.type from public.catalog_items i join public.item_files f on f.item_id = i.id
-           where i.id = any($1::int8[]) and i.type in ('Shirt', 'Pants', 'Hat')`, [wearing])).rows;
+           where i.id = any($1::int8[]) and i.type in ('Shirt', 'Pants', 'Hat')
+             and i.id in (select item_id from public.user_items where user_id = $2)`, [wearing, uid])).rows;
         const typeOf = new Map(rows.map(x => [Number(x.id), x.type]));
         wearing.forEach(id => { const t = typeOf.get(id); if (t === 'Shirt') shirt = id; else if (t === 'Pants') pants = id; else if (t === 'Hat') hats.push(id); });   // the last one worn wins
       }
