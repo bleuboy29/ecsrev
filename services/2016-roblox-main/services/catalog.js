@@ -127,11 +127,11 @@ export const getRecommendations = ({ assetId, assetTypeId, limit }) => {
 }
 
 export const getComments = async ({ assetId, offset }) => {
-  return request('GET', getBaseUrl() + 'comments/get-json?assetId=' + assetId + '&startIndex=' + offset + '&thumbnailWidth=100&thumbnailHeight=100&thumbnailFormat=PNG&cachebuster=' + Math.random()).then(d => d.data);
+  return request('GET', '/api/apisite/comments/get-json?assetId=' + assetId + '&startIndex=' + offset + '&thumbnailWidth=100&thumbnailHeight=100&thumbnailFormat=PNG&cachebuster=' + Math.random()).then(d => d.data);
 }
 
 export const createComment = async ({ assetId, comment }) => {
-  let result = await request('POST', getBaseUrl() + 'comments/post', {
+  let result = await request('POST', '/api/apisite/comments/post', {
     text: comment,
     assetId: assetId,
   });
