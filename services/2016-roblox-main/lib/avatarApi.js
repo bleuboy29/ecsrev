@@ -36,7 +36,7 @@ export async function handleAvatar(route, req, res, { pool, getSession }) {
   }
   async function avatarJson(row) {
     const ids = (row.wearing || []).map(Number);
-    const rows = ids.length ? (await q('select id, name, type from public.catalog_items where id = any($1::int8[])', [ids])).rows : [];
+    const rows = ids.length ? (await q('select id, name, type from public.catalog_items where id = any($1::int8[]) and id in (select item_id from public.user_items where user_id = $2)', [ids, row.user_id])).rows : [];
     const byId = new Map(rows.map(r => [Number(r.id), r]));
     const assets = ids.filter(id => byId.has(id)).map(id => {
       const r = byId.get(id);
@@ -113,7 +113,7 @@ export async function handleAvatar(route, req, res, { pool, getSession }) {
     if (route === 'avatar/v1/avatar/set-wearing-assets') {
       const asked = [...new Set((Array.isArray(b.assetIds) ? b.assetIds : []).map(num).filter(n => n !== null && n > 0))].slice(0, 30);
       const rows = asked.length
-        ? (await q('select id, type from public.catalog_items where id = any($1::int8[]) and coalesce(hidden, false) = false', [asked])).rows : [];
+        ? (await q('select id, type from public.catalog_items where id = any($1::int8[]) and coalesce(hidden, false) = false and id in (select item_id from public.user_items where user_id = $2)', [asked, uid])).rows : [];
       const ok = [], invalid = [], count = {};
       const typeOf = new Map(rows.map(r => [Number(r.id), r.type]));
       for (const id of asked) {
