@@ -7,6 +7,7 @@
   window.__avatarRenderer = true;
 
   var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
+  var RENDERER_VERSION = '3';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
@@ -175,11 +176,10 @@
     cam.lookAt(b); sun.position.copy(cam.position).add(new THREE.Vector3(0, 6, 0));
     var full = shot(scene, cam);
 
-    // headshot: straight at the face
-    var h = built.head;
-    // close-up like the Roblox headshot: the head fills most of the round picture
-    cam.position.set(h.x + facing * 3.6, h.y, h.z);
-    cam.lookAt(h.x, h.y - 0.12, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(0, 4, 0));
+    // headshot: close-up, head turned a bit to the side like the Roblox headshot
+    var h = built.head, hd = 3.3, hy = -0.35;
+    cam.position.set(h.x + facing * Math.cos(hy) * hd, h.y + 0.05, h.z + Math.sin(hy) * hd * facing);
+    cam.lookAt(h.x, h.y - 0.1, h.z); sun.position.copy(cam.position).add(new THREE.Vector3(0, 4, 0));
     var head = shot(scene, cam);
 
     built.root.traverse(function (o) { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
@@ -193,6 +193,11 @@
     try {
       var r = await fetch('/api/avatar-render', { credentials: 'same-origin' });
       if (!r.ok) return;                                   // not logged in -> nothing to do
+      var seen = null; try { seen = localStorage.getItem('avatarRendererVer'); } catch (e) {}
+      if (seen !== RENDERER_VERSION) {
+        var rr = await fetch('/api/apisite/avatar/v1/avatar/redraw-thumbnail', { method: 'POST', credentials: 'same-origin' });
+        if (rr.ok) { try { localStorage.setItem('avatarRendererVer', RENDERER_VERSION); } catch (e) {} r = await fetch('/api/avatar-render', { credentials: 'same-origin' }); if (!r.ok) return; }
+      }
       var s = await r.json();
       if (!s.stale) return;
       THREE = await loadThree();
