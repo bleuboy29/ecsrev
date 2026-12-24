@@ -2241,12 +2241,141 @@ function paintRig(Pm, map, bc, kind){
   const cols = bc.split(',');
   for(const n in map){ const g = Pm[n]; if(!g) continue; const m = g.children[0]; if(m && m.isMesh) m.material = bcMat(cols[map[n]], kind); }
 }
-let MYBC = null;
+/* clothes (shirt/pants templates) + hats from the site avatar; R6 clothes, hats on R6 and R15 */
+const CL_TW = 585, CL_TH = 559;
+const CL_TORSO = {front:[231,74,128,128], back:[427,74,128,128], right:[165,74,64,128], left:[361,74,64,128], top:[231,8,128,64], bottom:[231,204,128,64]};
+function clLimb(isRight){
+  const x = isRight ? {left:19, back:85, right:151, front:217} : {front:308, left:374, back:440, right:506}, top = isRight ? 217 : 308;
+  return {front:[x.front,355,64,128], back:[x.back,355,64,128], right:[x.right,355,64,128], left:[x.left,355,64,128], top:[top,289,64,64], bottom:[top,487,64,64]};
+}
+/* the hands are separate pieces of the arm mesh: 1 for every triangle that belongs to a hand (they keep skin colour) */
+function clHands(pos){
+  const parent = {}, keys = [], top = {};
+  const find = k => { if(parent[k]===undefined) parent[k] = k; while(parent[k]!==k){ parent[k] = parent[parent[k]]; k = parent[k]; } return k; };
+  for(let i=0;i<pos.length;i+=3) keys.push(pos[i].toFixed(3)+','+pos[i+1].toFixed(3)+','+pos[i+2].toFixed(3));
+  for(let t=0;t+2<keys.length;t+=3){ parent[find(keys[t+1])] = find(keys[t]); parent[find(keys[t+2])] = find(keys[t]); }
+  let minY = Infinity, maxY = -Infinity;
+  for(let v=0;v<keys.length;v++){ const y = pos[v*3+1], c = find(keys[v]); top[c] = top[c]===undefined ? y : Math.max(top[c], y); minY = Math.min(minY,y); maxY = Math.max(maxY,y); }
+  const out = [];
+  for(let q=0;q+2<keys.length;q+=3) out.push(top[find(keys[q])] < minY+(maxY-minY)*0.45 ? 1 : 0);
+  return out;
+}
+/* every triangle gets the template square of the side it faces; geometry is in "site space" (front = +X, right = +Z) */
+function clUV(pos, nor, rects, box){
+  const uv = new Float32Array(pos.length/3*2);
+  const xa = box.min.x, xb = box.max.x, sa = box.min.z, sb = box.max.z, ya = box.min.y, yb = box.max.y;
+  const xr = (xb-xa)||1, sr = (sb-sa)||1, yr = (yb-ya)||1, cl = v => Math.max(0.012, Math.min(0.988, v));
+  for(let t=0;t+8<pos.length;t+=9){
+    const nx = nor[t]+nor[t+3]+nor[t+6], ny = nor[t+1]+nor[t+4]+nor[t+7], nz = nor[t+2]+nor[t+5]+nor[t+8];
+    let face;
+    if(Math.abs(ny)>=Math.abs(nx) && Math.abs(ny)>=Math.abs(nz)) face = ny>0 ? 'top' : 'bottom';
+    else if(Math.abs(nx)>=Math.abs(nz)) face = nx>0 ? 'front' : 'back';
+    else face = nz>0 ? 'right' : 'left';
+    const R = rects[face];
+    for(let k=0;k<3;k++){
+      const p = t+k*3, xf = pos[p], s = pos[p+2], y = pos[p+1]; let u, v;
+      if(face==='front'){ u = (sb-s)/sr; v = (yb-y)/yr; }
+      else if(face==='back'){ u = (s-sa)/sr; v = (yb-y)/yr; }
+      else if(face==='right'){ u = (xf-xa)/xr; v = (yb-y)/yr; }
+      else if(face==='left'){ u = (xb-xf)/xr; v = (yb-y)/yr; }
+      else if(face==='top'){ u = (sb-s)/sr; v = (xf-xa)/xr; }
+      else { u = (sb-s)/sr; v = (xb-xf)/xr; }
+      u = cl(u); v = cl(v);
+      const i2 = (t/3+k)*2; uv[i2] = (R[0]+u*R[2])/CL_TW; uv[i2+1] = 1-(R[1]+v*R[3])/CL_TH;
+    }
+  }
+  return uv;
+}
+const __CLG = {};
+function clGeo(n, rects, arm){
+  if(__CLG[n]) return __CLG[n];
+  const src = rigGeos[n]; if(!src) return null;
+  const ng = src.index ? src.toNonIndexed() : src.clone();
+  const P = ng.attributes.position.array, Nn = ng.attributes.normal.array, pos = [], nor = [], box = new THREE.Box3();
+  for(let i=0;i<P.length;i+=3){ pos.push(-P[i+2], P[i+1], P[i]); nor.push(-Nn[i+2], Nn[i+1], Nn[i]); box.expandByPoint(new THREE.Vector3(-P[i+2], P[i+1], P[i])); }
+  const uv = clUV(pos, nor, rects, box);
+  if(arm){ const h = clHands(pos); for(let t=0;t<h.length;t++) if(h[t]) for(let k=0;k<3;k++){ uv[(t*3+k)*2] = 0.006; uv[(t*3+k)*2+1] = 0.994; } }
+  ng.setAttribute('uv', new THREE.BufferAttribute(uv,2)); return __CLG[n] = ng;
+}
+const __IMG = {};
+function clImg(url){ return __IMG[url] || (__IMG[url] = new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; })); }
+const __CT = {};
+function clTex(key, hex, layers){
+  if(__CT[key]) return __CT[key];
+  const c = document.createElement('canvas'); c.width = CL_TW; c.height = CL_TH;
+  const x = c.getContext('2d'); x.fillStyle = '#'+hex; x.fillRect(0,0,CL_TW,CL_TH);
+  layers.forEach(im => { if(im) x.drawImage(im,0,0,CL_TW,CL_TH); });
+  const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return __CT[key] = t;
+}
+function clObj(text){
+  const V = [], Nn = [], T = [], pos = [], nor = [], uv = [];
+  for(const raw of text.split('\n')){
+    const l = raw.trim(), a = l.split(/\s+/);
+    if(a[0]==='v') V.push([+a[1],+a[2],+a[3]]); else if(a[0]==='vn') Nn.push([+a[1],+a[2],+a[3]]); else if(a[0]==='vt') T.push([+a[1],+a[2]]);
+    else if(a[0]==='f'){
+      const t = a.slice(1).map(x => { const q = x.split('/'), vi = parseInt(q[0],10), ti = q[1] ? parseInt(q[1],10) : 0, ni = q[2] ? parseInt(q[2],10) : 0;
+        return {v:V[vi<0 ? V.length+vi : vi-1], t:ti ? T[ti<0 ? T.length+ti : ti-1] : null, n:ni ? Nn[ni<0 ? Nn.length+ni : ni-1] : null}; });
+      for(let k=1;k<t.length-1;k++) for(const q of [t[0],t[k],t[k+1]]){ if(!q.v) continue; pos.push(q.v[0],q.v[1],q.v[2]); const n = q.n || [0,1,0]; nor.push(n[0],n[1],n[2]); const u = q.t || [0,0]; uv.push(u[0],u[1]); }
+    }
+  }
+  return {pos, nor, uv};
+}
+const __HAT = {};
+function clHat(id){
+  return __HAT[id] || (__HAT[id] = fetch('/api/avatar-hat?id='+id).then(r => { if(!r.ok) throw 0; return r.json(); }).then(async h => {
+    const g = clObj(h.obj), p = h.place, rt = p.rot;
+    const turn = (x,y,z) => [rt[0]*x+rt[3]*y+rt[6]*z, rt[1]*x+rt[4]*y+rt[7]*z, rt[2]*x+rt[5]*y+rt[8]*z];
+    const mid = [0,0,0];
+    if(p.center) for(let a=0;a<3;a++){ let lo = Infinity, hi = -Infinity; for(let j=a;j<g.pos.length;j+=3){ lo = Math.min(lo,g.pos[j]); hi = Math.max(hi,g.pos[j]); } mid[a] = (lo+hi)/2; }
+    const pos = [], nor = [];
+    for(let i=0;i<g.pos.length;i+=3){
+      const v = turn((g.pos[i]-mid[0])*p.scale[0]+p.offset[0]-p.pos[0], (g.pos[i+1]-mid[1])*p.scale[1]+p.offset[1]-p.pos[1], (g.pos[i+2]-mid[2])*p.scale[2]+p.offset[2]-p.pos[2]);
+      pos.push(v[0]+p.head[0], v[1]+p.head[1], v[2]+p.head[2]);   /* head centre = origin, front = -Z, 1 unit = 1 stud */
+      const n = turn(g.nor[i], g.nor[i+1], g.nor[i+2]); nor.push(n[0], n[1], n[2]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor,3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv,2));
+    const o = {side:THREE.DoubleSide, alphaTest:0.05}, im = h.texture ? await clImg(h.texture) : null;
+    if(im){ const t = new THREE.Texture(im); t.needsUpdate = true; o.map = t; } else o.color = 0xa3a2a5;
+    return {geo, mat:new THREE.MeshLambertMaterial(o)};
+  }).catch(() => null));
+}
+const CL_RE = /^[0-9]{0,10},[0-9]{0,10},[0-9]{0,10}(\+[0-9]{1,10}){0,2}$/;
+async function dressRig(Pm, is15, bcs, cl, kind){
+  const tok = Pm.__ctok = (Pm.__ctok||0)+1, dead = () => Pm.__ctok!==tok;
+  const [sh, pa, hs] = cl.split(','), cols = (bcs || 'A3A2A5,A3A2A5,A3A2A5,A3A2A5,A3A2A5,A3A2A5').split(',');
+  const [shI, paI] = await Promise.all([sh ? clImg('/api/item-image?id='+sh) : null, pa ? clImg('/api/item-image?id='+pa) : null]);
+  if(dead()) return;
+  if(!is15 && (shI || paI)){
+    for(const n in R6BC){
+      if(n==='Head') continue;
+      const g = Pm[n], m = g && g.children[0]; if(!m) continue;
+      const arm = /Arm/.test(n), layers = n==='Torso' ? [paI,shI] : arm ? [shI] : [paI];
+      if(!layers.some(Boolean)) continue;
+      const geo = clGeo(n, n==='Torso' ? CL_TORSO : clLimb(n[0]==='R'), arm); if(!geo) continue;
+      const hex = cols[R6BC[n]], mat = new THREE.MeshPhongMaterial({map:clTex(n+hex+sh+'/'+pa, hex, layers), specular:0x000000, shininess:0});
+      if(kind==='l') charMats.push(mat);
+      m.geometry = geo; m.material = mat;
+    }
+  }
+  const head = Pm.Head; if(!head) return;
+  for(const o of head.children.slice()) if(o.userData.hat) head.remove(o);
+  for(const id of (hs ? hs.split('+') : [])){
+    if(!id) continue;
+    const h = await clHat(id); if(dead()) return; if(!h) continue;
+    const m = new THREE.Mesh(h.geo, h.mat); m.userData.hat = 1; m.castShadow = kind==='l'; head.add(m);
+  }
+}
+let MYBC = null, MYCL = '';
 fetch('/api/avatar-render', {credentials:'same-origin', cache:'no-store'}).then(r => r.ok ? r.json() : null).then(d => {
-  const c = d && d.bodyColors; if(!c || !Object.keys(c).length) return;
-  const bc = BC_ORDER.map(k => BC_HEX[c[k]] || 'A3A2A5').join(',');
-  if(!BC_RE.test(bc)) return;
-  MYBC = bc; paintRig(R6P, R6BC, bc, 'l'); paintRig(G15.P, R15BC, bc, 'l');
+  if(!d) return;
+  const c = d.bodyColors;
+  if(c && Object.keys(c).length){
+    const bc = BC_ORDER.map(k => BC_HEX[c[k]] || 'A3A2A5').join(',');
+    if(BC_RE.test(bc)){ MYBC = bc; paintRig(R6P, R6BC, bc, 'l'); paintRig(G15.P, R15BC, bc, 'l'); }
+  }
+  const cl = [d.shirt||'', d.pants||'', (d.hats||[]).slice(0,3).join('+')].join(',');
+  if(CL_RE.test(cl) && cl!==',,'){ MYCL = cl; dressRig(R6P, false, MYBC, cl, 'l'); dressRig(G15.P, true, MYBC, cl, 'l'); }
 }).catch(() => {});
 let jt = 0, wasG = false;
 
@@ -3264,7 +3393,8 @@ function updRemote(r, dt){
   r.grp.position.set(r.x,r.y,r.z); r.grp.rotation.y = r.yaw; r.grp.visible = !r.dead;
   tagUpd(r.tag, dt, r.mhp>0 ? r.hp/r.mhp : 0, nm(r));
   const b = rigOf(r, !!r.r15);
-  if(r.bc && b.bcA!==r.bc){ paintRig(b.P, r.r15 ? R15BC : R6BC, r.bc, 'r'); b.bcA = r.bc; }
+  if(r.bc && b.bcA!==r.bc){ paintRig(b.P, r.r15 ? R15BC : R6BC, r.bc, 'r'); b.bcA = r.bc; b.clA = null; }
+  if(r.cl && b.clA!==r.cl){ b.clA = r.cl; dressRig(b.P, !!r.r15, r.bc || null, r.cl, 'r'); }
   for(const k in r.rigs) r.rigs[k].rig.visible = r.rigs[k]===b;
   const A = b.anim;
   if(r.jc!==r.jcs){ r.jcs = r.jc; A.play('jump_JumpAnim', true, .1); }
@@ -3329,6 +3459,8 @@ function xl15(m){
 function pickState(m, id){
   const s = pickState0(m, id);
   if(s && m && typeof m.bc==='string' && BC_RE.test(m.bc)) s.bc = m.bc;
+  else if(s && m && typeof m.av==='string' && /^#[0-9a-fA-F]{6}(,#[0-9a-fA-F]{6}){5}$/.test(m.av)) s.bc = m.av.replace(/#/g,'');
+  if(s && m && typeof m.cl==='string' && CL_RE.test(m.cl)) s.cl = m.cl;
   return s;
 }
 function pickState0(m, id){
@@ -3338,14 +3470,14 @@ function pickState0(m, id){
 }
 function onState(m){
   const r = remotes.get(m.id); if(!r) return;
-  if(m.bc) r.bc = m.bc; r.tx = m.x; r.ty = m.y; r.tz = m.z; r.tyaw = m.r; r.key = m.a; r.sp = m.v; r.r15 = m.f; r.dead = m.d; r.vx = m.vx; r.vy = m.vy; r.vz = m.vz; r.hp = m.h; r.mhp = m.mh; r.age = 0;
+  if(m.bc) r.bc = m.bc; if(m.cl) r.cl = m.cl; r.tx = m.x; r.ty = m.y; r.tz = m.z; r.tyaw = m.r; r.key = m.a; r.sp = m.v; r.r15 = m.f; r.dead = m.d; r.vx = m.vx; r.vy = m.vy; r.vz = m.vz; r.hp = m.h; r.mhp = m.mh; r.age = 0;
   if(!r.got){ r.got = true; r.jcs = m.j; }
   r.jc = m.j;
 }
 function sendState(){
   if(!MP.mode) return;
   const A = r15 ? anim15 : anim;
-  const m = {t:'s', ...(MYBC ? {bc:MYBC} : {}), x:+P.x.toFixed(2), y:+P.y.toFixed(2), z:+P.z.toFixed(2), r:+P.yaw.toFixed(3), a:A.key, v:+(A.speed||1).toFixed(2), vx:+P.vx.toFixed(2), vy:+P.vy.toFixed(2), vz:+P.vz.toFixed(2), j:window.MPJC|0, f:r15?1:0, d:RAG.on?1:0, h:+HP.h.toFixed(1), mh:+HP.m.toFixed(1)};
+  const m = {t:'s', ...(MYBC ? {bc:MYBC} : {}), ...(MYCL ? {cl:MYCL} : {}), x:+P.x.toFixed(2), y:+P.y.toFixed(2), z:+P.z.toFixed(2), r:+P.yaw.toFixed(3), a:A.key, v:+(A.speed||1).toFixed(2), vx:+P.vx.toFixed(2), vy:+P.vy.toFixed(2), vz:+P.vz.toFixed(2), j:window.MPJC|0, f:r15?1:0, d:RAG.on?1:0, h:+HP.h.toFixed(1), mh:+HP.m.toFixed(1)};
   if(MP.mode==='host'){ m.id = 'host'; for(const c of conns) tx(c.conn, m); }
   else tx(hconn, m);
   if(MP.mode==='host'){ const now = performance.now(); for(const c of conns.slice()) if(now-c.seen > 30000){ try{ c.conn.close(); }catch(e){} } }
