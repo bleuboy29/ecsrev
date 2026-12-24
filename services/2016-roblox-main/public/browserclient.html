@@ -3091,7 +3091,7 @@ plr.ch=ch;ch.pp=root;pg=new N('PlayerGui','PlayerGui',plr);bp=new N('Backpack','
                 chatInbox: []
             };
 
-            var NET_PREFIX = "jsblox2015-";
+            var NET_PREFIX = "jsblox-x-";
             var NET_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
             var NET_MAX_PLAYERS = 10;
             var NET_PEER_CONFIG = {
@@ -3270,7 +3270,18 @@ plr.ch=ch;ch.pp=root;pg=new N('PlayerGui','PlayerGui',plr);bp=new N('Backpack','
                 netRefreshScreen();
             }
 
+            function xl19(m) {
+                if (!m || m.yaw !== undefined || typeof m.r != "number") return m;
+                var a = typeof m.a == "string" ? m.a : "";
+                var sp = Math.hypot(+m.vx || 0, +m.vz || 0);
+                return { t: "s", id: m.id, x: m.x, y: m.y, z: m.z, yaw: m.r - XYAW_OFF,
+                    speed: sp, air: /jump|fall/i.test(a) ? 1 : 0, dead: m.d ? 1 : 0,
+                    hp: typeof m.h == "number" ? m.h : 100, maxHp: typeof m.mh == "number" ? m.mh : 100 };
+            }
+            var XYAW_OFF = 0;
+
             function netPickState(m) {
+                m = xl19(m);
                 var s = {
                     t: "s"
                 };
@@ -3714,14 +3725,40 @@ plr.ch=ch;ch.pp=root;pg=new N('PlayerGui','PlayerGui',plr);bp=new N('Backpack','
                 } else if (m.t == "pb") {
                     netMapParts = [];
                     netMapSize = 0;
+                    window.__mapZ = !!m.z;
+                    window.__mapBin = false;
+                    window.__mapName = typeof m.name == "string" ? m.name : "";
                     netSetStatus("Receiving the host's map...", false);
                 } else if (m.t == "pc") {
                     if (typeof m.d == "string") {
                         netMapParts.push(m.d);
                         netMapSize += m.d.length;
                         netSetStatus("Receiving the host's map... " + (netMapSize / 1048576).toFixed(1) + " MB", false);
+                    } else if (m.d) {
+                        window.__mapBin = true;
+                        netMapParts.push(m.d);
+                        netMapSize += m.d.byteLength || m.d.length || 0;
+                        netSetStatus("Receiving the host's map... " + (netMapSize / 1048576).toFixed(1) + " MB", false);
                     }
                 } else if (m.t == "pe") {
+                    if (window.__mapBin) {
+                        var parts = netMapParts, z = window.__mapZ, nm = window.__mapName;
+                        netMapParts = [];
+                        (async function() {
+                            try {
+                                var b = new Blob(parts);
+                                if (z) b = await new Response(b.stream().pipeThrough(new DecompressionStream("gzip"))).blob();
+                                Net.mapText = await b.text();
+                                netEl("placeTitle").value = String(nm || "Map").replace(/\.[a-z0-9]+$/i, "").slice(0, 40);
+                                netEl("creatorName").value = "";
+                                netSetStatus("Starting...", false);
+                                startGame(true);
+                            } catch (e) {
+                                leaveRoom("Could not load the host's map.", true);
+                            }
+                        })();
+                        return;
+                    }
                     Net.mapText = netMapParts.join("");
                     netMapParts = [];
                     netEl("placeTitle").value = netCleanText(m.title).slice(0, 40);
@@ -6236,8 +6273,12 @@ step(dt);updateMultiplayer(dt);draw()})(last);
     <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 (function () {
-  var URL = "wss://broker.emqx.io:8084/mqtt", ROOT = "jsb15x-9f3k/";
+  var URL = "wss://broker.emqx.io:8084/mqtt", ROOT = "jsbx-x-4m7q/";
   function rnd() { return Math.random().toString(36).slice(2, 10); }
+  function toB64(u8) { var s = "", i, step = 0x8000; for (i = 0; i < u8.length; i += step) s += String.fromCharCode.apply(null, u8.subarray(i, i + step)); return btoa(s); }
+  function fromB64(b) { var s = atob(b), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function enc(d) { if (d && typeof d === "object" && d.d instanceof Uint8Array) { var o = {}; for (var k in d) o[k] = d[k]; o.d = toB64(d.d); o.__b = 1; return o; } return d; }
+  function dec(d) { if (d && typeof d === "object" && d.__b === 1 && typeof d.d === "string") { var o = {}; for (var k in d) if (k !== "__b") o[k] = d[k]; o.d = fromB64(d.d); return o; } return d; }
   function emitter(o) {
     var h = {};
     o.on = function (e, f) { (h[e] = h[e] || []).push(f); };
@@ -6259,7 +6300,7 @@ step(dt);updateMultiplayer(dt);draw()})(last);
     }
     function make(other, cid) {
       var c = emitter({ cid: cid, peer: other, open: false });
-      c.send = function (d) { pub(other, { c: cid, k: "d", d: d }); };
+      c.send = function (d) { pub(other, { c: cid, k: "d", d: enc(d) }); };
       c.close = function () { if (!conns[cid]) return; pub(other, { c: cid, k: "fin" }); drop(c); };
       conns[cid] = c;
       return c;
@@ -6291,7 +6332,7 @@ step(dt);updateMultiplayer(dt);draw()})(last);
       } else if (m.k === "ack") {
         clearTimeout(c.timer); c.open = true; c.emit("open");
       } else if (m.k === "d") {
-        c.emit("data", m.d);
+        c.emit("data", dec(m.d));
       } else if (m.k === "fin") {
         drop(c);
       }
