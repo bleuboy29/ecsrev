@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/Setting/QuietGet/:path*",
+      "destination": "/empty.json"
+    }
+  ]
+}
