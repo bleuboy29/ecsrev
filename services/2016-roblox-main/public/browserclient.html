@@ -642,12 +642,54 @@ function parseRigRbxm(buf){
             (function() {
                 var HEX = {1:'F2F3F3',5:'D7C59A',9:'E8BAC8',18:'CC8E69',21:'C4281C',23:'0D69AC',24:'F5CD30',26:'1B2A35',28:'287F47',37:'4B974B',38:'A05F35',101:'DA867A',102:'6E99CA',104:'6B327C',105:'E29B40',106:'DA8541',107:'008F9C',119:'A4BD47',125:'EAB892',135:'74869D',141:'27462D',151:'789082',153:'957977',192:'694028',194:'A3A2A5',199:'635F62',208:'E5E4DF',217:'7C5C46',226:'FDEA8D',1001:'F8F8F8',1002:'CDCDCD',1003:'111111',1004:'FF0000',1010:'0000FF',1011:'002060',1013:'04AFEC',1016:'FF66CC',1020:'00FF00',1032:'FF00BF'};
                 var KEYS = {head:'headColorId', torso:'torsoColorId', la:'leftArmColorId', ra:'rightArmColorId', ll:'leftLegColorId', rl:'rightLegColorId'};
+                /* hats from the site: /api/avatar-hat gives the OBJ, texture and how the hat sits on the head */
+                window.siteHatLoad = function(id) {
+                    window.AV_HAT_DATA = window.AV_HAT_DATA || {};
+                    var key = 'x' + id;
+                    if (window.AV_HAT_DATA[key]) return Promise.resolve();
+                    return fetch('/api/avatar-hat?id=' + id).then(function(r) { if (!r.ok) throw 0; return r.json(); }).then(function(h) {
+                        var V = [], N = [], T = [], pos = [], nor = [], uv = [], lines = h.obj.split('\n');
+                        for (var li = 0; li < lines.length; li++) {
+                            var a = lines[li].trim().split(/\s+/);
+                            if (a[0] == 'v') V.push([+a[1], +a[2], +a[3]]); else if (a[0] == 'vn') N.push([+a[1], +a[2], +a[3]]); else if (a[0] == 'vt') T.push([+a[1], +a[2]]);
+                            else if (a[0] == 'f') {
+                                var t = a.slice(1).map(function(x) { var q = x.split('/'), vi = parseInt(q[0], 10), ti = q[1] ? parseInt(q[1], 10) : 0, ni = q[2] ? parseInt(q[2], 10) : 0;
+                                    return {v: V[vi < 0 ? V.length + vi : vi - 1], t: ti ? T[ti < 0 ? T.length + ti : ti - 1] : null, n: ni ? N[ni < 0 ? N.length + ni : ni - 1] : null}; });
+                                for (var k = 1; k < t.length - 1; k++) [t[0], t[k], t[k + 1]].forEach(function(q) {
+                                    if (!q.v) return; pos.push(q.v[0], q.v[1], q.v[2]); var n = q.n || [0, 1, 0]; nor.push(n[0], n[1], n[2]); var u = q.t || [0, 0]; uv.push(u[0], u[1]);
+                                });
+                            }
+                        }
+                        var p = h.place, rt = p.rot, mid = [0, 0, 0];
+                        function turn(x, y, z) { return [rt[0] * x + rt[3] * y + rt[6] * z, rt[1] * x + rt[4] * y + rt[7] * z, rt[2] * x + rt[5] * y + rt[8] * z]; }
+                        if (p.center) for (var ax = 0; ax < 3; ax++) { var lo = Infinity, hi = -Infinity; for (var j2 = ax; j2 < pos.length; j2 += 3) { lo = Math.min(lo, pos[j2]); hi = Math.max(hi, pos[j2]); } mid[ax] = (lo + hi) / 2; }
+                        var P = new Float32Array(pos.length), NN = new Float32Array(nor.length);
+                        for (var i2 = 0; i2 < pos.length; i2 += 3) {
+                            var v = turn((pos[i2] - mid[0]) * p.scale[0] + p.offset[0] - p.pos[0], (pos[i2 + 1] - mid[1]) * p.scale[1] + p.offset[1] - p.pos[1], (pos[i2 + 2] - mid[2]) * p.scale[2] + p.offset[2] - p.pos[2]);
+                            P[i2] = v[0] + p.head[0]; P[i2 + 1] = v[1] + p.head[1]; P[i2 + 2] = v[2] + p.head[2];   /* head centre = origin, front = -Z (this client's front is +Z, the turn is in "tune") */
+                            var n2 = turn(nor[i2], nor[i2 + 1], nor[i2 + 2]); NN[i2] = n2[0]; NN[i2 + 1] = n2[1]; NN[i2 + 2] = n2[2];
+                        }
+                        function b64(f) { var u = new Uint8Array(f.buffer), s = ''; for (var q = 0; q < u.length; q += 0x8000) s += String.fromCharCode.apply(null, u.subarray(q, q + 0x8000)); return btoa(s); }
+                        window.AV_HAT_DATA[key] = {raw: {pos: b64(P), nor: b64(NN), uv: b64(new Float32Array(uv))},
+                            tex: h.texture || 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mO4evXqfwAHKAN9hXNrLgAAAABJRU5ErkJggg==',
+                            flipV: true, tune: {pos: [0, 0, 0], rot: [0, Math.PI, 0], scale: [1, 1, 1]}};
+                    }).catch(function() {});
+                };
                 var p = fetch('/api/avatar-render', {credentials: 'same-origin', cache: 'no-store'}).then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
-                    var c = d && d.bodyColors;
-                    if (!c || !Object.keys(c).length) return;
-                    var o = {};
-                    for (var k in KEYS) o[k] = '#' + (HEX[c[KEYS[k]]] || 'A3A2A5').toLowerCase();
-                    window.SITE_COLORS = o;
+                    if (!d) return;
+                    var c = d.bodyColors;
+                    if (c && Object.keys(c).length) {
+                        var o = {};
+                        for (var k in KEYS) o[k] = '#' + (HEX[c[KEYS[k]]] || 'A3A2A5').toLowerCase();
+                        window.SITE_COLORS = o;
+                    }
+                    var cl = {};
+                    if (d.shirt) cl.sh = 'x' + d.shirt;
+                    if (d.pants) cl.pa = 'x' + d.pants;
+                    var hat = (d.hats || [])[0];
+                    if (hat) cl.ha = 'x' + hat;
+                    window.SITE_CL = cl;
+                    return hat ? window.siteHatLoad(hat) : null;
                 }).catch(function() {});
                 window.RIG_READY = Promise.all([window.RIG_READY, p]);
                 var prev = window.getAvatarColors;
@@ -673,6 +715,12 @@ function parseRigRbxm(buf){
                 return avPants;
             }
             ;
+            (function() {   /* hat / shirt / pants from the site win over the local editor */
+                var ph = window.getAvatarHat, ps = window.getAvatarShirt, pp = window.getAvatarPants;
+                window.getAvatarHat = function() { return (window.SITE_CL && window.SITE_CL.ha) || ph(); };
+                window.getAvatarShirt = function() { return (window.SITE_CL && window.SITE_CL.sh) || ps(); };
+                window.getAvatarPants = function() { return (window.SITE_CL && window.SITE_CL.pa) || pp(); };
+            })();
             window.getAvatarString = function() {
                 var list = [];
                 for (var i = 0; i < AV_ORDER.length; i++) {
@@ -3294,7 +3342,9 @@ plr.ch=ch;ch.pp=root;pg=new N('PlayerGui','PlayerGui',plr);bp=new N('Backpack','
                 var a = typeof m.a == "string" ? m.a : "";
                 var sp = Math.hypot(+m.vx || 0, +m.vz || 0);
                 var av = (typeof m.bc == "string" && /^([0-9a-fA-F]{6},){5}[0-9a-fA-F]{6}$/.test(m.bc)) ? "#" + m.bc.split(",").join(",#") : undefined;
-                return { t: "s", id: m.id, av: av, x: m.x, y: m.y, z: m.z, yaw: m.r - XYAW_OFF,
+                var cp = typeof m.cl == "string" ? m.cl.split(",") : [];
+                var ids = function(x) { return /^[0-9]{1,10}$/.test(x || "") ? "x" + x : undefined; };
+                return { t: "s", id: m.id, av: av, sh: ids(cp[0]), pa: ids(cp[1]), ha: ids((cp[2] || "").split("+")[0]), x: m.x, y: m.y, z: m.z, yaw: m.r - XYAW_OFF,
                     speed: sp, air: /jump|fall/i.test(a) ? 1 : 0, dead: m.d ? 1 : 0,
                     hp: typeof m.h == "number" ? m.h : 100, maxHp: typeof m.mh == "number" ? m.mh : 100 };
             }
@@ -3317,13 +3367,13 @@ plr.ch=ch;ch.pp=root;pg=new N('PlayerGui','PlayerGui',plr);bp=new N('Backpack','
                 if (typeof m.fa == "string" && /^[a-z]{1,12}$/.test(m.fa)) {
                     s.fa = m.fa;
                 }
-                if (typeof m.ha == "string" && /^[a-z]{1,12}$/.test(m.ha)) {
+                if (typeof m.ha == "string" && /^[a-z0-9]{1,12}$/.test(m.ha)) {
                     s.ha = m.ha;
                 }
-                if (typeof m.sh == "string" && /^[a-z]{1,12}$/.test(m.sh)) {
+                if (typeof m.sh == "string" && /^[a-z0-9]{1,12}$/.test(m.sh)) {
                     s.sh = m.sh;
                 }
-                if (typeof m.pa == "string" && /^[a-z]{1,12}$/.test(m.pa)) {
+                if (typeof m.pa == "string" && /^[a-z0-9]{1,12}$/.test(m.pa)) {
                     s.pa = m.pa;
                 }
                 return s;
@@ -4525,6 +4575,7 @@ function setHat(parent,id){
 if(parent.userData.hat){parent.remove(parent.userData.hat);parent.userData.hat=null}
 parent.userData.hatId=id;
 if(id==='none')return;
+if(/^x\d+$/.test(id)&&!(window.AV_HAT_DATA&&window.AV_HAT_DATA[id])){if(window.siteHatLoad)window.siteHatLoad(id.slice(1)).then(()=>{if(parent.userData.hatId===id&&!parent.userData.hat)setHat(parent,id)});return}
 getHat(id,h=>{
 if(parent.userData.hatId!==id||parent.userData.hat)return;
 const g=new T.Group();
@@ -4561,7 +4612,7 @@ const c=cells[f];uv[i*2]=(c[0]+.5+u*(c[2]-1))/585;uv[i*2+1]=(c[1]+.5+v*(c[3]-1))
 g.setAttribute('uv',new T.BufferAttribute(uv,2));return clothGeos[key]=g}
 function rebuildCloth(){for(const k in clothGeos)delete clothGeos[k];for(const c of allCloth)c.mesh.geometry=clothGeo(c.kind,c.e)}
 function clothMat(id){if(clothMats[id])return clothMats[id];
-const src=window.AV_CLOTH_SRC&&window.AV_CLOTH_SRC[id];if(!src)return null;
+const src=(window.AV_CLOTH_SRC&&window.AV_CLOTH_SRC[id])||(/^x\d+$/.test(id)?'/api/item-image?id='+id.slice(1):null);if(!src)return null;
 const im=new Image(),t=new T.Texture(im);t.flipY=false;t.minFilter=T.LinearFilter;t.magFilter=T.LinearFilter;
 im.onload=()=>{t.needsUpdate=true};im.src=src;
 return clothMats[id]=mkFaceMat(t)}
