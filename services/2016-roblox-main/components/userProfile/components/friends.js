@@ -67,7 +67,7 @@ const Friends = props => {
                   <Link href={`/users/${v.id}/profile`}>
                     <a>
                       <div className={s.imageWrapper}>
-                        <PlayerImage id={v.id}/>
+                        <PlayerImage id={v.id} url={'/api/avatar-image?type=headshot&id=' + v.id}/>
                       </div>
                       <p className={s.username}>{v.name}</p>
                     </a>
