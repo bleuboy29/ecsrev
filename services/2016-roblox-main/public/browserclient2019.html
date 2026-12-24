@@ -2225,6 +2225,29 @@ const anim15 = createR15Animator(G15.P); anim15.playGroup('idle'); anim15.update
 let r15 = false;
 function setRig(v){ r15 = v; rig.visible = !v; rig15.visible = v; }
 setRig(false);
+/* site avatar -> body colours (same data and palette as the site's avatar renderer) */
+const BC_HEX = {1:'F2F3F3',5:'D7C59A',9:'E8BAC8',18:'CC8E69',21:'C4281C',23:'0D69AC',24:'F5CD30',26:'1B2A35',28:'287F47',37:'4B974B',38:'A05F35',101:'DA867A',102:'6E99CA',104:'6B327C',105:'E29B40',106:'DA8541',107:'008F9C',119:'A4BD47',125:'EAB892',135:'74869D',141:'27462D',151:'789082',153:'957977',192:'694028',194:'A3A2A5',199:'635F62',208:'E5E4DF',217:'7C5C46',226:'FDEA8D',1001:'F8F8F8',1002:'CDCDCD',1003:'111111',1004:'FF0000',1010:'0000FF',1011:'002060',1013:'04AFEC',1016:'FF66CC',1020:'00FF00',1032:'FF00BF'};
+const BC_ORDER = ['headColorId','torsoColorId','leftArmColorId','rightArmColorId','leftLegColorId','rightLegColorId'];   /* wire order: head,torso,la,ra,ll,rl */
+const BC_RE = /^[0-9a-fA-F]{6}(,[0-9a-fA-F]{6}){5}$/;
+const R6BC  = {'Head':0,'Torso':1,'Left Arm':2,'Right Arm':3,'Left Leg':4,'Right Leg':5};
+const R15BC = {Head:0,LowerTorso:1,UpperTorso:1,LeftUpperArm:2,LeftLowerArm:2,LeftHand:2,RightUpperArm:3,RightLowerArm:3,RightHand:3,LeftUpperLeg:4,LeftLowerLeg:4,LeftFoot:4,RightUpperLeg:5,RightLowerLeg:5,RightFoot:5};
+const __CM = {};
+function bcMat(hex, kind){
+  const id = kind+hex; let m = __CM[id];
+  if(!m){ m = __CM[id] = new THREE.MeshPhongMaterial({color:parseInt(hex,16), specular:0x000000, shininess:0}); if(kind==='l') charMats.push(m); }
+  return m;
+}
+function paintRig(Pm, map, bc, kind){
+  const cols = bc.split(',');
+  for(const n in map){ const g = Pm[n]; if(!g) continue; const m = g.children[0]; if(m && m.isMesh) m.material = bcMat(cols[map[n]], kind); }
+}
+let MYBC = null;
+fetch('/api/avatar-render', {credentials:'same-origin', cache:'no-store'}).then(r => r.ok ? r.json() : null).then(d => {
+  const c = d && d.bodyColors; if(!c || !Object.keys(c).length) return;
+  const bc = BC_ORDER.map(k => BC_HEX[c[k]] || 'A3A2A5').join(',');
+  if(!BC_RE.test(bc)) return;
+  MYBC = bc; paintRig(R6P, R6BC, bc, 'l'); paintRig(G15.P, R15BC, bc, 'l');
+}).catch(() => {});
 let jt = 0, wasG = false;
 
 const avCv = document.querySelector('.av');
@@ -3241,6 +3264,7 @@ function updRemote(r, dt){
   r.grp.position.set(r.x,r.y,r.z); r.grp.rotation.y = r.yaw; r.grp.visible = !r.dead;
   tagUpd(r.tag, dt, r.mhp>0 ? r.hp/r.mhp : 0, nm(r));
   const b = rigOf(r, !!r.r15);
+  if(r.bc && b.bcA!==r.bc){ paintRig(b.P, r.r15 ? R15BC : R6BC, r.bc, 'r'); b.bcA = r.bc; }
   for(const k in r.rigs) r.rigs[k].rig.visible = r.rigs[k]===b;
   const A = b.anim;
   if(r.jc!==r.jcs){ r.jcs = r.jc; A.play('jump_JumpAnim', true, .1); }
@@ -3303,20 +3327,25 @@ function xl15(m){
     d: m.dead?1:0, h: m.hp, mh: m.maxHp};
 }
 function pickState(m, id){
+  const s = pickState0(m, id);
+  if(s && m && typeof m.bc==='string' && BC_RE.test(m.bc)) s.bc = m.bc;
+  return s;
+}
+function pickState0(m, id){
   m = xl15(m);
   if(![m.x,m.y,m.z,m.r].every(Number.isFinite)) return null;
   return {t:'s', id, x:m.x, y:m.y, z:m.z, r:m.r, a:typeof m.a==='string' ? m.a.slice(0,40) : null, v:Number.isFinite(m.v) ? m.v : 1, vx:Number.isFinite(m.vx) ? m.vx : 0, vy:Number.isFinite(m.vy) ? m.vy : 0, vz:Number.isFinite(m.vz) ? m.vz : 0, j:m.j|0, f:m.f?1:0, d:m.d?1:0, h:Number.isFinite(m.h) ? m.h : 100, mh:Number.isFinite(m.mh) && m.mh>0 ? m.mh : 100};
 }
 function onState(m){
   const r = remotes.get(m.id); if(!r) return;
-  r.tx = m.x; r.ty = m.y; r.tz = m.z; r.tyaw = m.r; r.key = m.a; r.sp = m.v; r.r15 = m.f; r.dead = m.d; r.vx = m.vx; r.vy = m.vy; r.vz = m.vz; r.hp = m.h; r.mhp = m.mh; r.age = 0;
+  if(m.bc) r.bc = m.bc; r.tx = m.x; r.ty = m.y; r.tz = m.z; r.tyaw = m.r; r.key = m.a; r.sp = m.v; r.r15 = m.f; r.dead = m.d; r.vx = m.vx; r.vy = m.vy; r.vz = m.vz; r.hp = m.h; r.mhp = m.mh; r.age = 0;
   if(!r.got){ r.got = true; r.jcs = m.j; }
   r.jc = m.j;
 }
 function sendState(){
   if(!MP.mode) return;
   const A = r15 ? anim15 : anim;
-  const m = {t:'s', x:+P.x.toFixed(2), y:+P.y.toFixed(2), z:+P.z.toFixed(2), r:+P.yaw.toFixed(3), a:A.key, v:+(A.speed||1).toFixed(2), vx:+P.vx.toFixed(2), vy:+P.vy.toFixed(2), vz:+P.vz.toFixed(2), j:window.MPJC|0, f:r15?1:0, d:RAG.on?1:0, h:+HP.h.toFixed(1), mh:+HP.m.toFixed(1)};
+  const m = {t:'s', ...(MYBC ? {bc:MYBC} : {}), x:+P.x.toFixed(2), y:+P.y.toFixed(2), z:+P.z.toFixed(2), r:+P.yaw.toFixed(3), a:A.key, v:+(A.speed||1).toFixed(2), vx:+P.vx.toFixed(2), vy:+P.vy.toFixed(2), vz:+P.vz.toFixed(2), j:window.MPJC|0, f:r15?1:0, d:RAG.on?1:0, h:+HP.h.toFixed(1), mh:+HP.m.toFixed(1)};
   if(MP.mode==='host'){ m.id = 'host'; for(const c of conns) tx(c.conn, m); }
   else tx(hconn, m);
   if(MP.mode==='host'){ const now = performance.now(); for(const c of conns.slice()) if(now-c.seen > 30000){ try{ c.conn.close(); }catch(e){} } }
