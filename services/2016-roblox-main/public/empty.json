@@ -1,6 +1,6 @@
 {
-  "BootstrapperVersionUrl": "https://syntax0ne.vercel.app?",
-  "SetupVersionUrl": "https://syntax0ne.vercel.app?",
-  "VersionUrl": "https://syntax0ne.vercel.app?",
+  "BootstrapperVersionUrl": "https://syntax0ne.vercel.app/setup/version?",
+  "SetupVersionUrl": "https://syntax0ne.vercel.app/setup/version?",
+  "VersionUrl": "https://syntax0ne.vercel.app/setup/version?",
   "NeedInstallBg": false
 }
