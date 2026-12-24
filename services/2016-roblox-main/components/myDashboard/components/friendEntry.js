@@ -50,7 +50,7 @@ const FriendEntry = props => {
     <Link href={`/users/${props.id}/profile`}>
       <a>
         <div className={s.thumbnailWrapper}>
-          <PlayerImage id={props.id} name={props.name}/>
+          <PlayerImage id={props.id} name={props.name} url={'/api/avatar-image?type=headshot&id=' + props.id}/>
         </div>
         {onlineStatus && <div className={s.activityWrapper}><Activity {...onlineStatus}/></div>}
         <p className={s.username}>{props.name}</p>
