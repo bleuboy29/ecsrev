@@ -20,8 +20,7 @@ import ThumbnailStore from "../stores/thumbnailStore";
 import getFlag from "../lib/getFlag";
 import Chat from "../components/chat";
 
-if (typeof window !== 'undefined') {
-  console.log(String.raw`
+const STOP_BANNER = String.raw`
       _______      _________      _____       ______     _
      / _____ \    |____ ____|    / ___ \     | ____ \   | |
     / /     \_\       | |       / /   \ \    | |   \ \  | |
@@ -41,10 +40,49 @@ if (typeof window !== 'undefined') {
 
      To learn more about keeping your account safe you can go to
 
-     https://en.help.roblox.com/hc/en-us/articles/203313380-Account-Security-Theft-Keeping-your-Account-Safe-`);
+     https://en.help.roblox.com/hc/en-us/articles/203313380-Account-Security-Theft-Keeping-your-Account-Safe-`;
+
+function printStopBanner() {
+  console.log(STOP_BANNER);
+}
+
+if (typeof window !== 'undefined') {
+  printStopBanner();
 }
 
 function RobloxApp({ Component, pageProps }) {
+  // Чистка консоли: глушит console.error / console.warn / Uncaught (in promise)
+  // и периодически вызывает console.clear() (это убирает и сетевые 404 от браузера),
+  // после чего баннер STOP печатается заново.
+  // Работает только в продакшене, чтобы не мешать разработке.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production') return;
+
+    const originalError = console.error;
+    const originalWarn = console.warn;
+    console.error = () => {};
+    console.warn = () => {};
+
+    const stop = (e) => e.preventDefault();
+    window.addEventListener('unhandledrejection', stop);
+    window.addEventListener('error', stop);
+
+    const clean = () => {
+      console.clear();
+      printStopBanner();
+    };
+    clean();
+    const id = setInterval(clean, 3000);
+
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('unhandledrejection', stop);
+      window.removeEventListener('error', stop);
+      console.error = originalError;
+      console.warn = originalWarn;
+    };
+  }, []);
+
   // set theme:
   // jss globals apparently don't support parameters/props, so the only way to do a dynamic global style is to either append a <style> element, use setAttribute(), or append a css file.
   // @ts-ignore
