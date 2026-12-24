@@ -226,16 +226,21 @@ export default async function handler(req, res) {
       const limit = Math.min(Math.max(Number(req.query.maxRows) || 50, 1), 100);
       const keyword = String(req.query.keyword || '').trim();
       const { rows } = await pool.query(
-        `select u.id as uid, a.id as pid, a.name, a.creator_id, us.username
+        `select u.id as uid, a.id as pid, a.name, a.creator_id, us.username,
+                coalesce(br.playing, 0) as playing
          from public.universe u
          join public.asset a on a.id = u.root_asset_id
          join public."user" us on us.id = u.creator_id
+         left join (select place_id, sum(players) as playing
+                    from public.browser_room
+                    where last_seen > now() - interval '45 seconds'
+                    group by place_id) br on br.place_id = a.id
          where u.is_public = true and ($1 = '' or a.name ilike '%' || $1 || '%')
          order by u.id desc limit $2`, [keyword, limit]);
       return res.status(200).json({
         games: rows.map(g => ({
           universeId: Number(g.uid), placeId: Number(g.pid), name: g.name,
-          playerCount: 0, totalUpVotes: 0, totalDownVotes: 0,
+          playerCount: Number(g.playing) || 0, totalUpVotes: 0, totalDownVotes: 0,
           creatorId: Number(g.creator_id), creatorType: 'User', creatorName: g.username,
         })),
         suggestedKeyword: null, correctedKeyword: null, filteredKeyword: null,
@@ -339,7 +344,9 @@ export default async function handler(req, res) {
       const ids = String(req.query.universeIds || '').split(',').map(Number).filter(Number.isFinite);
       const { rows } = await pool.query(
         `select u.id, u.root_asset_id, u.is_public, u.creator_id, u.created_at, u.updated_at,
-                a.name, a.description, us.username, coalesce(p.max_player_count, 10) as max_players
+                a.name, a.description, us.username, coalesce(p.max_player_count, 10) as max_players,
+                (select coalesce(sum(br.players), 0) from public.browser_room br
+                  where br.place_id = u.root_asset_id and br.last_seen > now() - interval '45 seconds') as playing
          from public.universe u
          join public.asset a on a.id = u.root_asset_id
          join public."user" us on us.id = u.creator_id
@@ -352,7 +359,7 @@ export default async function handler(req, res) {
           sourceName: r.name, sourceDescription: r.description || '',
           creator: { id: Number(r.creator_id), type: 'User', name: r.username, isRNVAccount: false },
           price: null, allowedGearGenres: [], allowedGearCategories: [], isGenreEnforced: false,
-          copyingAllowed: false, playing: 0, visits: 0, maxPlayers: r.max_players,
+          copyingAllowed: false, playing: Number(r.playing) || 0, visits: 0, maxPlayers: r.max_players,
           created: r.created_at, updated: r.updated_at,
           studioAccessToApisAllowed: false, createVipServersAllowed: false,
           universeAvatarType: 'MorphToR15', genre: 'All', isAllGenre: true,
