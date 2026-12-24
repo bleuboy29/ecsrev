@@ -235,7 +235,7 @@ button:focus,button:focus-visible,[role=button]:focus,.tb i:focus,#mnu *:focus{o
 <script>
 /* PeerJS-compatible transport over a public MQTT broker (the PeerJS cloud is often unreachable) */
 (function () {
-  var URL = "wss://broker.emqx.io:8084/mqtt", ROOT = "rb19-k3q8/";
+  var URL = "wss://broker.emqx.io:8084/mqtt", ROOT = "jsbx-x-4m7q/";
   function rnd() { return Math.random().toString(36).slice(2, 10); }
   function toB64(u8) { var s = "", i, step = 0x8000; for (i = 0; i < u8.length; i += step) s += String.fromCharCode.apply(null, u8.subarray(i, i + step)); return btoa(s); }
   function fromB64(b) { var s = atob(b), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
@@ -2926,7 +2926,7 @@ addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.upda
 <script>
 (function(){
 'use strict';
-const PFX = 'jsblox21-', CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAXP = 10;
+const PFX = 'jsblox-x-', CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAXP = 10;
 const $ = id => document.getElementById(id);
 
 const css = document.createElement('style');
@@ -3292,7 +3292,18 @@ MP.update = function(dt){
   lbBox.style.display = $('lb').style.display==='none' ? 'none' : '';
 };
 
+/* cross-version: accept 2015-client state packets (yaw/speed/air/dead/hp/maxHp) */
+const XYAW_OFF = 0;
+function xl15(m){
+  if(!m || m.r!==undefined || typeof m.yaw!=='number') return m;
+  const air = m.air ? 1 : 0, sp = +m.speed || 0;
+  return {t:'s', id:m.id, x:m.x, y:m.y, z:m.z, r:m.yaw+XYAW_OFF,
+    a: air ? 'jump_JumpAnim' : (sp>0.5 ? 'walk_WalkAnim' : 'idle_Animation1'),
+    v: sp>0.5 ? Math.min(1.6, sp/16) : 1, vx:0, vy:0, vz:0, j:0, f:0,
+    d: m.dead?1:0, h: m.hp, mh: m.maxHp};
+}
 function pickState(m, id){
+  m = xl15(m);
   if(![m.x,m.y,m.z,m.r].every(Number.isFinite)) return null;
   return {t:'s', id, x:m.x, y:m.y, z:m.z, r:m.r, a:typeof m.a==='string' ? m.a.slice(0,40) : null, v:Number.isFinite(m.v) ? m.v : 1, vx:Number.isFinite(m.vx) ? m.vx : 0, vy:Number.isFinite(m.vy) ? m.vy : 0, vz:Number.isFinite(m.vz) ? m.vz : 0, j:m.j|0, f:m.f?1:0, d:m.d?1:0, h:Number.isFinite(m.h) ? m.h : 100, mh:Number.isFinite(m.mh) && m.mh>0 ? m.mh : 100};
 }
