@@ -78,6 +78,8 @@ export default async function handler(req, res) {
   const unauthorized = () => res.status(401).json({ errors: [{ code: 0, message: 'Unauthorized' }] });
 
   try {
+    const badges = route.match(/^accountinformation\/v1\/users\/(\d+)\/roblox-badges$/);
+    if (badges) return res.status(200).json([1].includes(Number(badges[1])) ? [{ id: 1, name: 'Administrator' }] : []);
     if (await handleAvatar(route, req, res, { pool, getSession })) return;
     if (await handleShop(route, req, res, { pool, getSession })) return;
 
