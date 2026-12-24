@@ -1218,7 +1218,54 @@ const NODES = {}, QUEUE = []; let WS = 0, HAS_TREE = false, WORKER = null, LUA =
 const ui = document.createElement('div'); ui.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99;background:#000a;color:#fff;font:13px sans-serif;padding:4px 8px;border-radius:4px;display:none;pointer-events:none';
 document.body.appendChild(ui);
 const note = t => { ui.textContent=t; ui.style.display=t?'block':'none'; };
+const MQ=[], MESHL=[], MESHC=new Map(), TEXC=new Map(); let MACT=0, MGEN=0;
+const ASSET_URL=QS.get('assets')||'/api/asset?id=';
+function parseMeshRaw(buf){
+  const u8=new Uint8Array(buf), dv=new DataView(buf);
+  let head=''; for(let i=0;i<12&&i<u8.length;i++) head+=String.fromCharCode(u8[i]);
+  if(!/^version \d\.\d\d/.test(head)) throw new Error('not a mesh');
+  const ver=head.slice(8,12), pos=[], nor=[], uv=[], idx=[];
+  if(ver[0]==='1'){
+    const lines=new TextDecoder().decode(buf).split(/\r?\n/), nums=(lines[2]||'').match(/-?\d*\.?\d+(?:[eE][-+]?\d+)?/g)||[], sc=ver==='1.00'?.5:1;
+    for(let i=0;i+8<nums.length;i+=9){ const n=pos.length/3;
+      pos.push(nums[i]*sc,nums[i+1]*sc,nums[i+2]*sc); nor.push(+nums[i+3],+nums[i+4],+nums[i+5]); uv.push(+nums[i+6],1-nums[i+7]); idx.push(n); }
+    return {pos,nor,uv,idx};
+  }
+  const o=13, hs=dv.getUint16(o,true); let vs=40, fs=12, nv, nf, nl=0;
+  if(ver==='2.00'){ vs=dv.getUint8(o+2); fs=dv.getUint8(o+3); nv=dv.getUint32(o+4,true); nf=dv.getUint32(o+8,true); }
+  else if(ver[0]==='3'){ vs=dv.getUint8(o+2); fs=dv.getUint8(o+3); nl=dv.getUint16(o+6,true); nv=dv.getUint32(o+8,true); nf=dv.getUint32(o+12,true); }
+  else if(ver[0]==='4'){ nv=dv.getUint32(o+4,true); nf=dv.getUint32(o+8,true); nl=dv.getUint16(o+12,true); var nb=dv.getUint16(o+14,true); }
+  else throw new Error('unsupported mesh '+ver);
+  let p=o+hs;
+  for(let i=0;i<nv;i++){ const b=p+i*vs;
+    pos.push(dv.getFloat32(b,true),dv.getFloat32(b+4,true),dv.getFloat32(b+8,true));
+    nor.push(dv.getFloat32(b+12,true),dv.getFloat32(b+16,true),dv.getFloat32(b+20,true));
+    uv.push(dv.getFloat32(b+24,true),1-dv.getFloat32(b+28,true)); }
+  p+=nv*vs; if(ver[0]==='4'&&nb>0) p+=nv*8;
+  let f0=0, f1=nf; if(nl>1){ const lo=p+nf*fs; f0=dv.getUint32(lo,true); f1=dv.getUint32(lo+4,true); if(f1>nf||f1<=f0){ f0=0; f1=nf; } }
+  for(let i=f0;i<f1;i++){ const b=p+i*fs; idx.push(dv.getUint32(b,true),dv.getUint32(b+4,true),dv.getUint32(b+8,true)); }
+  return {pos,nor,uv,idx};
+}
+
+function meshGeo(id){ let q=MESHC.get(id); if(!q){ q=fetch(ASSET_URL+id).then(r=>{ if(!r.ok) throw new Error('http '+r.status); return r.arrayBuffer(); }).then(b=>{
+    const m=parseMeshRaw(b), g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(m.pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(m.nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(m.uv,2)); g.setIndex(m.idx);
+    g.computeBoundingBox(); const bb=g.boundingBox, c=new THREE.Vector3(); bb.getCenter(c); g.translate(-c.x,-c.y,-c.z);
+    g.userData.sz=[bb.max.x-bb.min.x||1,bb.max.y-bb.min.y||1,bb.max.z-bb.min.z||1]; return g; }); MESHC.set(id,q); } return q; }
+function meshTex(id,cb){ let e=TEXC.get(id); if(e){ if(e.t) cb(e.t); else e.cbs.push(cb); return; } e={t:null,cbs:[cb]}; TEXC.set(id,e);
+  new THREE.TextureLoader().load(ASSET_URL+id,t=>{ t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=4; e.t=t; for(const f of e.cbs) f(t); e.cbs=[]; },undefined,()=>{}); }
+function meshPlace(rec,g){
+  const sz=g?g.userData.sz:[1,1,1], k=[rec.s[0]/sz[0],rec.s[1]/sz[1],rec.s[2]/sz[2]], r=rec.r, p=rec.p;
+  const mat=new THREE.MeshPhongMaterial({color:rec.c,specular:0x0d0d0d,shininess:20,side:THREE.DoubleSide,transparent:rec.tr>0,opacity:1-rec.tr});
+  const m=new THREE.Mesh(g||new THREE.BoxGeometry(1,1,1),mat); m.matrixAutoUpdate=false;
+  m.matrix.set(r[0]*k[0],r[1]*k[1],r[2]*k[2],p[0], r[3]*k[0],r[4]*k[1],r[5]*k[2],p[1], r[6]*k[0],r[7]*k[1],r[8]*k[2],p[2], 0,0,0,1);
+  m.matrixWorldNeedsUpdate=true; m.castShadow=!(rec.tr>0); m.receiveShadow=true; scene.add(m); MESHL.push(m);
+  if(g&&rec.t) meshTex(rec.t,t=>{ mat.map=t; mat.color.set(0xffffff); mat.needsUpdate=true; });
+}
+function meshKick(){ while(MACT<6&&MQ.length){ const rec=MQ.shift(), gen=MGEN; MACT++;
+  meshGeo(rec.m).then(g=>{ if(gen===MGEN) meshPlace(rec,g); },()=>{ if(gen===MGEN) meshPlace(rec,null); }).then(()=>{ MACT--; meshKick(); }); } }
 function clearWorld(){
+  for(const m of MESHL) scene.remove(m); MESHL.length=0; MESHC.clear(); TEXC.clear(); MQ.length=0; MGEN++;
   try{ lsUpdate(''); }catch(_){}
   for(const q of BASE) { scene.remove(q.bm); q.bm.geometry.dispose(); } BASE.length=0;
   for(const m of WM){ scene.remove(m); m.geometry.dispose(); } WM.length=0;
@@ -1265,11 +1312,11 @@ function finish(){
   WORKER.terminate();
 }
 function rbxWorker(){
-  const NEED=new Set(['name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','cornerradius','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','rightsurface','leftsurface','frontsurface','backsurface']);
+  let mshs=[],mshN=0; const NEED=new Set(['textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','cornerradius','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','rightsurface','leftsurface','frontsurface','backsurface']);
   const GUIC=new Set(['ScreenGui','Frame','TextLabel','TextButton','TextBox','ImageLabel','ImageButton','ScrollingFrame','UICorner']);
   const dec=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
   const NOWS=new Set(['ReplicatedStorage','ServerStorage','ServerScriptService','StarterPack','StarterGui','StarterPlayer','Lighting','ReplicatedFirst','Teams','SoundService']); const SZ=20; let buf='',st=[],pr=null,pd=0,sub='',nid=0,nn=0,tree=false,out=new Float32Array(SZ*4000),nb=0,nodes=[],scripts=[],guis=[];
-  const flush=()=>{ if(nb){ const a=out.slice(0,nb*SZ); postMessage({t:'p',a},[a.buffer]); nb=0; } if(nodes.length){ postMessage({t:'n',a:nodes}); nodes=[]; } if(guis.length){ postMessage({t:'u',a:guis}); guis=[]; } };
+  const flush=()=>{ if(nb){ const a=out.slice(0,nb*SZ); postMessage({t:'p',a},[a.buffer]); nb=0; } if(nodes.length){ postMessage({t:'n',a:nodes}); nodes=[]; } if(guis.length){ postMessage({t:'u',a:guis}); guis=[]; } if(mshs.length){ postMessage({t:'m',a:mshs}); mshs=[]; } };
   const NOTBOX=OPT.meshes==='all'?new Set():new Set(['MeshPart','NegateOperation']); const CLIMBRE=/ladder|truss|climb/i;
   const MESHY=/^(MeshPart|UnionOperation|IntersectOperation)$/;
   const num=(q,d)=>q?parseFloat(q.txt)||0:d;
@@ -1320,8 +1367,13 @@ function rbxWorker(){
     if(!sh&&!isU&&NOTBOX.has(it.c)&&!(OPT.meshes==='collide'&&it.c==='MeshPart'&&cc0&&big<=300)) return;
     if(OPT.cull&&!cc0&&big<OPT.cull) return;
     const pn0=st.length&&st[st.length-1].pr.name?dec(st[st.length-1].pr.name.txt):'', clb=(it.c==='TrussPart'||CLIMBRE.test(nm)||CLIMBRE.test(pn0))?32:0;
-    const col=partColor(q);
-    out.set([g('X'),g('Y'),g('Z'),X,Y,Z,g('R00'),g('R01'),g('R02'),g('R10'),g('R11'),g('R12'),g('R20'),g('R21'),g('R22'),col,sh,num(q.transparency,0),(q.cancollide&&q.cancollide.txt.trim()==='false'?0:1)|(it.c==='SpawnLocation'?2:0)|surf(q)|clb,it.id],o);
+    const col=partColor(q); let mrec=null, trv=num(q.transparency,0);
+    if(OPT.real&&it.c==='MeshPart'&&!sh&&mshN<3000&&trv<.99){
+      const cs=k=>q[k]?q[k].txt+' '+Object.values(q[k].sub).join(' '):'', idOf=t=>{ const m=/(?:rbxassetid:\/\/|[?&]id=)(\d+)/i.exec(t); return m?m[1]:null; };
+      const mid=idOf(cs('meshid')+' '+cs('meshcontent'));
+      if(mid){ mrec={m:mid,t:idOf(cs('textureid')+' '+cs('texturecontent')),p:[g('X'),g('Y'),g('Z')],s:[X,Y,Z],r:[g('R00'),g('R01'),g('R02'),g('R10'),g('R11'),g('R12'),g('R20'),g('R21'),g('R22')],c:col,tr:trv}; mshN++; trv=1; }
+    }
+    out.set([g('X'),g('Y'),g('Z'),X,Y,Z,g('R00'),g('R01'),g('R02'),g('R10'),g('R11'),g('R12'),g('R20'),g('R21'),g('R22'),col,sh,trv,(q.cancollide&&q.cancollide.txt.trim()==='false'?0:1)|(it.c==='SpawnLocation'?2:0)|surf(q)|clb,it.id],o); if(mrec) mshs.push(mrec);
     if(++nb>=4000) flush();
   }
   function tag(s){
@@ -1609,7 +1661,7 @@ function loadPlace(f, fromNet){
   chatReset();
   if(WORKER) WORKER.terminate();
   clearWorld(); LOADING=true; showLS(f.name);
-  const OPT={meshes:QS.get('meshes')||'collide',cull:+(QS.get('cull')||(f.size>1e8?.8:0)),nodecap:+(QS.get('nodes')||300000)};
+  const OPT={real:QS.get('realmesh')!=='0',meshes:QS.get('meshes')||'collide',cull:+(QS.get('cull')||(f.size>1e8?.8:0)),nodecap:+(QS.get('nodes')||300000)};
   const w = WORKER = new Worker(URL.createObjectURL(new Blob(['var OPT='+JSON.stringify(OPT)+';('+rbxWorker.toString()+')()'],{type:'text/javascript'})));
   w.done=false; w.scripts=null; w.guis=[];
   w.onmessage=e=>{
@@ -1618,6 +1670,7 @@ function loadPlace(f, fromNet){
     else if(d.t==='p'){ QUEUE.push({a:d.a,o:0}); }
     else if(d.t==='n'){ for(const r of d.a){ NODES[r[0]]={id:r[0],p:r[1],c:r[2],n:r[3],ch:[]}; if(r[2]==='Workspace') WS=r[0]; if(r[2]==='StarterGui') SG=r[0]; } for(const r of d.a){ const p=NODES[r[1]]; if(p) p.ch.push(NODES[r[0]]); } }
     else if(d.t==='u') for(const g of d.a) w.guis.push(g);
+    else if(d.t==='m'){ for(const r of d.a) MQ.push(r); meshKick(); }
     else if(d.t==='g') LST=Math.min(.9,d.v*.9);
     else if(d.t==='e'){ LOADING=false; w.dead=true; w.terminate(); showDisconnected(); }
     else if(d.t==='d'){ w.done=true; w.scripts=d.s; }
