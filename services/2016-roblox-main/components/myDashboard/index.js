@@ -7,6 +7,8 @@ import AdSkyscraper from "../ad/adSkyscraper"
 import useCardStyles from "../userProfile/styles/card";
 import DashboardStore from "./stores/dashboardStore";
 import GameSections from "./gameSections";
+import { getTheme, themeType } from "../../services/theme";
+import { is2021 } from "../../services/siteYear";
 
 const useStyles = createUseStyles({
   container: {
@@ -149,11 +151,12 @@ const MyDashboard = props => {
 
   if (!auth.userId) return null;
   const list = Array.isArray(friends) ? friends : [];
+  const y21 = is2021(getTheme(), themeType);
   return <div className={'container ' + s.container}>
     <div className='row'>
-      <div className='d-none d-lg-flex col-2'><AdSkyscraper context='dashboard-left' /></div>
-      <div className={'col-12 col-lg-8 ' + s.mainBody}>
-        <div className={s.headerRow}>
+      <div className='d-none d-lg-flex col-2 home-ad'><AdSkyscraper context='dashboard-left' /></div>
+      <div className={'col-12 col-lg-8 home-main ' + s.mainBody}>
+        <div className={s.headerRow + ' home-header'}>
           <div className={s.avatarCircle}>
             <img
               className={s.avatarImage}
@@ -162,15 +165,15 @@ const MyDashboard = props => {
               style={{ opacity: avatarVisible ? 1 : 0 }}
             />
           </div>
-          <h3 className={s.helloMessage}>Hello, {auth.username}! {bcLevel > 0 && <span className={bcLevel === 2 ? 'icon-tbc' : bcLevel === 3 ? 'icon-obc' : 'icon-bc'} />}</h3>
+          <h3 className={s.helloMessage}>{y21 ? auth.username : 'Hello, ' + auth.username + '!'} {bcLevel > 0 && <span className={bcLevel === 2 ? 'icon-tbc' : bcLevel === 3 ? 'icon-obc' : 'icon-bc'} />}</h3>
         </div>
 
         <div className='mt-4'>
           <div className={s.sectionHeader}>
-            <h3 className={s.subHeader}>Friends ({list.length})</h3>
-            <a className={s.seeAll} href={`/users/${auth.userId}/friends`}>See All</a>
+            <h3 className={s.subHeader + ' home-subheader'}>Friends ({list.length})</h3>
+            <a className={s.seeAll + ' home-seeall'} href={`/users/${auth.userId}/friends`}>See All{y21 ? ' \u2192' : ''}</a>
           </div>
-          <div className={s.friendsCard}>
+          <div className={s.friendsCard + ' home-friendscard'}>
             {list.length === 0 ? <div>No friends yet</div> : <div className={s.friendRow}>
               {list.map(v => {
                 const name = v.name || v.username || v.displayName || 'User';
@@ -198,7 +201,7 @@ const MyDashboard = props => {
           </div>
         </div>
       </div>
-      <div className='d-none d-lg-flex col-2'><AdSkyscraper context='dashboard-right'></AdSkyscraper></div>
+      <div className='d-none d-lg-flex col-2 home-ad'><AdSkyscraper context='dashboard-right'></AdSkyscraper></div>
     </div>
   </div>
 }
