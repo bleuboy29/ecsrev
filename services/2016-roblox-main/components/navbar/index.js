@@ -10,6 +10,8 @@ import LoginArea from "./components/loginArea";
 import Logo from "./components/logo";
 import NavigationLinks from "./components/navigationLinks";
 import Search from "./components/search";
+import RobloxHeaderFrame from "./components/robloxHeaderFrame";
+import { is2021 } from "../../services/siteYear";
 import SyntaxSubNav from "./components/syntaxSubNav";
 
 const useNavBarStyles = createUseStyles({
@@ -55,9 +57,11 @@ const Navbar = () => {
         <div className={`${s.row} row`}>
           <div className='col-12 col-lg-8'>
             <div className={`${s.row} row`}>
-              <Logo></Logo>
-              <NavigationLinks></NavigationLinks>
-              {isSyntax ? null : <Search></Search>}
+              {is2021(theme, themeType) ? <div className='col-12'><RobloxHeaderFrame></RobloxHeaderFrame></div> : <>
+                <Logo></Logo>
+                <NavigationLinks></NavigationLinks>
+                {isSyntax ? null : <Search></Search>}
+              </>}
             </div>
           </div>
           <div className='col-12 col-lg-4'>
