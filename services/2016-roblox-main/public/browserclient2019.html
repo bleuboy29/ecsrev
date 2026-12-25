@@ -1675,6 +1675,30 @@ function meshGeo(id){ let q=MESHC.get(id); if(!q){ q=fetch(ASSET_URL+id).then(r=
     g.userData.sz=[bb.max.x-bb.min.x||1,bb.max.y-bb.min.y||1,bb.max.z-bb.min.z||1]; g.userData.c=[c.x,c.y,c.z]; return g; }); MESHC.set(id,q); } return q; }
 function meshTex(id,cb){ let e=TEXC.get(id); if(e){ if(e.t) cb(e.t); else e.cbs.push(cb); return; } e={t:null,cbs:[cb]}; TEXC.set(id,e);
   new THREE.TextureLoader().load(ASSET_URL+id,t=>{ t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=4; e.t=t; for(const f of e.cbs) f(t); e.cbs=[]; },undefined,()=>{}); }
+const DECALS=new Map(), DECM=new Map(), DECFAIL=new Set();
+// face order: Right, Top, Back, Left, Bottom, Front -> [u axis, v axis, normal]
+const DFACE=[[[0,0,-1],[0,1,0],[1,0,0]],[[1,0,0],[0,0,-1],[0,1,0]],[[1,0,0],[0,1,0],[0,0,1]],[[0,0,1],[0,1,0],[-1,0,0]],[[1,0,0],[0,0,1],[0,-1,0]],[[-1,0,0],[0,1,0],[0,0,-1]]];
+function decalMake(d){
+  const mat=new THREE.MeshPhongMaterial({transparent:true,opacity:1-d.a,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat); m.matrixAutoUpdate=false; m.visible=false; m.userData.ready=false; scene.add(m);
+  new THREE.TextureLoader().load(ASSET_URL+d.tex,t=>{ t.wrapS=t.wrapT=THREE.RepeatWrapping; mat.map=t; mat.needsUpdate=true; m.userData.ready=true; },undefined,
+    ()=>{ if(!DECFAIL.has(d.tex)){ DECFAIL.add(d.tex); window.__log('warn','[asset] image '+d.tex+' failed to load from '+ASSET_URL+d.tex); } });
+  return m;
+}
+function decalSync(){
+  for(const [id,list] of DECALS){ const n=NODES[id];
+    let ms=DECM.get(id); if(!ms){ if(DECM.size>=600) continue; DECM.set(id,ms=list.map(decalMake)); }
+    list.forEach((d,i)=>{ const m=ms[i], p=n&&n.part?n.part:d.pose;
+      if(!p||p.gone||!m.userData.ready){ m.visible=false; return; }
+      const F=DFACE[d.f]||DFACE[5], R=p.R, half=[p.sx/2,p.sy/2,p.sz/2], len=a=>Math.abs(a[0])*p.sx+Math.abs(a[1])*p.sy+Math.abs(a[2])*p.sz;
+      const rot=v=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+      const w=len(F[0]), h=len(F[1]), u=rot(F[0]), v=rot(F[1]), nn=rot(F[2]), c=rot(F[2].map((x,k)=>x*(half[k]+.01)));
+      m.matrix.set(u[0]*w,v[0]*h,nn[0],p.x+c[0], u[1]*w,v[1]*h,nn[1],p.y+c[1], u[2]*w,v[2]*h,nn[2],p.z+c[2], 0,0,0,1);
+      m.matrixWorldNeedsUpdate=true; m.visible=true; if(d.tu&&m.material.map) m.material.map.repeat.set(w/d.tu,h/(d.tv||d.tu)); });
+  }
+}
+function decalClear(){ for(const ms of DECM.values()) for(const m of ms) scene.remove(m); DECM.clear(); DECALS.clear(); DECFAIL.clear(); }
+setInterval(()=>{ try{ decalSync(); }catch(e){ console.warn(e); } },100);
 function meshPlace(rec,g){
   const sz=g?g.userData.sz:[1,1,1], r=rec.r; let k=[rec.s[0]/sz[0],rec.s[1]/sz[1],rec.s[2]/sz[2]], p=rec.p;
   if(g&&rec.n){ k=rec.s.slice(); const c=g.userData.c, v=[c[0]*k[0],c[1]*k[1],c[2]*k[2]]; p=[p[0]+r[0]*v[0]+r[1]*v[1]+r[2]*v[2], p[1]+r[3]*v[0]+r[4]*v[1]+r[5]*v[2], p[2]+r[6]*v[0]+r[7]*v[1]+r[8]*v[2]]; }
@@ -1688,7 +1712,7 @@ function meshPlace(rec,g){
 function meshKick(){ while(MACT<6&&MQ.length){ const rec=MQ.shift(), gen=MGEN; MACT++;
   meshGeo(rec.m).then(g=>{ if(gen===MGEN) meshPlace(rec,g); },()=>{ if(gen===MGEN) meshPlace(rec,null); }).then(()=>{ MACT--; meshKick(); }); } }
 function clearWorld(){
-  for(const m of MESHL) scene.remove(m); MESHL.length=0; MESHC.clear(); TEXC.clear(); MQ.length=0; MGEN++;
+  for(const m of MESHL) scene.remove(m); MESHL.length=0; decalClear(); MESHC.clear(); TEXC.clear(); MQ.length=0; MGEN++;
   try{ lsUpdate(''); }catch(_){}
   for(const q of BASE) { scene.remove(q.bm); q.bm.geometry.dispose(); } BASE.length=0;
   for(const m of WM){ scene.remove(m); m.geometry.dispose(); } WM.length=0;
@@ -1740,7 +1764,7 @@ function finish(){
   WORKER.terminate();
 }
 function rbxWorker(){
-  let mshs=[],mshN=0; const NEED=new Set(['textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','rightsurface','leftsurface','frontsurface','backsurface']);
+  let mshs=[],mshN=0; const NEED=new Set(['textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','texture','studspertileu','studspertilev','rightsurface','leftsurface','frontsurface','backsurface']);
   const GUIC=new Set(['ScreenGui','Frame','TextLabel','TextButton','TextBox','ImageLabel','ImageButton','ScrollingFrame','UICorner','BillboardGui','SurfaceGui']);
   const dec=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
   const NOWS=new Set(['ReplicatedStorage','ServerStorage','ServerScriptService','StarterPack','StarterGui','StarterPlayer','Lighting','ReplicatedFirst','Teams','SoundService']); const SZ=20; let buf='',st=[],pr=null,pd=0,sub='',nid=0,nn=0,tree=false,out=new Float32Array(SZ*4000),nb=0,nodes=[],scripts=[],guis=[];
@@ -1775,6 +1799,12 @@ function rbxWorker(){
       const u=k=>{ const s=q[k]?q[k].sub:null; return s?[+s.XS||0,+s.XO||0,+s.YS||0,+s.YO||0]:null; }, t=k=>q[k]?q[k].txt.trim():null;
       const gc=k=>{ const a=q[k+'uint8']; if(a) return (parseInt(a.txt)>>>0)&0xffffff; const c=q[k]; if(c&&c.sub.R!==undefined){ const s=c.sub; return (Math.round(255*s.R)<<16)|(Math.round(255*s.G)<<8)|Math.round(255*s.B); } return null; };
       guis.push({bb:bb,id:it.id,p:it.p,c:it.c,pos:u('position'),sz:u('size'),ap:q.anchorpoint?[+q.anchorpoint.sub.X||0,+q.anchorpoint.sub.Y||0]:null,bg:gc('backgroundcolor3'),bt:t('backgroundtransparency'),tx:q.text?dec(q.text.txt):null,tc:gc('textcolor3'),ts:t('textsize'),vis:t('visible'),bs:t('bordersizepixel'),xa:t('textxalignment'),rot:t('rotation'),en:t('enabled'),cr:q.cornerradius?[+q.cornerradius.sub.S||0,+q.cornerradius.sub.O||0]:null});
+    }
+    if(it.c==='Decal'||it.c==='Texture'){
+      const pa=st[st.length-1], t=q.texture?q.texture.txt+' '+Object.values(q.texture.sub).join(' '):'', m=/(?:rbxassetid:\/\/|[?&]id=)(\d+)/i.exec(t);
+      const C=pa&&pa.pr.cframe&&pa.pr.cframe.sub, S=pa&&pa.pr.size&&pa.pr.size.sub;
+      if(m&&C&&S) postMessage({t:'dc',id:pa.id,d:{tex:m[1],f:q.face?parseInt(q.face.txt):5,a:num(q.transparency,0),tu:it.c==='Texture'?num(q.studspertileu,2):0,tv:it.c==='Texture'?num(q.studspertilev,2):0,
+        pose:st.some(x=>NOWS.has(x.c))?null:{x:+C.X,y:+C.Y,z:+C.Z,sx:+S.X,sy:+S.Y,sz:+S.Z,R:['R00','R01','R02','R10','R11','R12','R20','R21','R22'].map(k=>+C[k])}}});
     }
     if(it.c==='SpecialMesh'){
       const pa=st[st.length-1]; if(pa){ const v=q.scale?q.scale.sub:null, f=x=>{ const n=parseFloat(x); return isNaN(n)?1:n; };
@@ -2109,6 +2139,7 @@ function loadPlace(f, fromNet){
     else if(d.t==='s') STORE[d.id]=d.a;
     else if(d.t==='u') for(const g of d.a) w.guis.push(g);
     else if(d.t==='m'){ for(const r of d.a) MQ.push(r); meshKick(); }
+    else if(d.t==='dc'){ let a=DECALS.get(d.id); if(!a) DECALS.set(d.id,a=[]); a.push(d.d); }
     else if(d.t==='g') LST=Math.min(.9,d.v*.9);
     else if(d.t==='e'){ window.__log('error','Place: '+d.m); LOADING=false; w.dead=true; w.terminate(); showDisconnected(); }
     else if(d.t==='d'){ w.done=true; w.scripts=d.s; }
@@ -2241,7 +2272,7 @@ function makeLua(){
           const end=p.y-p.hh<=floor; if(end){ p.y=floor+p.hh; p.falling=false; } dsync(p); if(!end) requestAnimationFrame(step); }; requestAnimationFrame(step); } },
     clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
         const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0] : n.data||STORE[n.id];
-        const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; m.ch=n.ch.map(c=>copy(c,id)); return m; };
+        const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; const dl=DECALS.get(n.id); if(dl) DECALS.set(id,dl.map(d=>Object.assign({},d,{pose:null}))); m.ch=n.ch.map(c=>copy(c,id)); return m; };
       if(!NODES[i]) return 0; const top=copy(NODES[i],0), list=[];
       const gw=(a,b)=>{ const e=GEL.get(a.id), o=e&&e._o; if(o) list.push(Object.assign({},o.g,{id:b.id,p:b.p,bb:null,bg:o.d.bg,bt:o.d.bt,tx:o.d.tx,tc:o.d.tc,vis:String(o.d.vis),en:String(o.d.en)})); a.ch.forEach((c,k)=>gw(c,b.ch[k])); };
       gw(NODES[i],top); if(list.length){ buildGui(list); const e=GEL.get(top.id); if(e) e.remove(); }
