@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 
 // pages and endpoints that work without logging in
 const GUEST_OK = [
-  'api', '_next', 'img', 'js', 'registration', 'login', 'newlogin',
+  'privacy', 'api', '_next', 'img', 'js', 'registration', 'login', 'newlogin',
   'mobileapi', 'device', 'sponsoredpage', 'v2', 'setting', 'game',
   'users/account-info', 'my/account/json', 'my/balance',
 ];
