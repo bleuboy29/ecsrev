@@ -1,11 +1,11 @@
 /* ===== Site Year 2021. Включается классом body.year-2021 из pages/_app.js ===== */
 body.year-2021:not(.theme-syntax) {
-  --y21-nav: #f3f4f6; --y21-text: #1c1d21; --y21-line: #e1e3e7; --y21-muted: #6d7078;
+  --y21-nav: #f3f4f6; --y21-top: #ffffff; --y21-text: #1c1d21; --y21-line: #e1e3e7; --y21-muted: #6d7078;
   --theme-accent: #26282d;
   background: #f1f2f4 !important;
 }
 /* верхняя панель */
-body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar { background: var(--y21-nav) !important; border-bottom: 1px solid var(--y21-line); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar { background: var(--y21-top) !important; border-bottom: 1px solid var(--y21-line); }
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar a,
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar p,
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar span { color: var(--y21-text) !important; }
@@ -30,3 +30,13 @@ body.year-2021:not(.theme-syntax) .home-subheader { font-weight: 700 !important;
 body.year-2021:not(.theme-syntax) .home-seeall { background: none !important; border: 0 !important; box-shadow: none !important; color: var(--y21-text) !important; font-weight: 600; padding: 0 !important; }
 body.year-2021:not(.theme-syntax) .home-friendscard { background: transparent !important; box-shadow: none !important; padding: 0 !important; }
 body.year-2021:not(.theme-syntax) .home-friendscard a > div:first-child { box-shadow: none !important; border: 0 !important; background: #e4e5e9 !important; }
+
+/* ===== Правки: навбар как в LogIn (светлый), иконки всегда чёрные ===== */
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar .nav-link { white-space: nowrap; }
+/* белые иконки R$ / tix / настройки в светлом навбаре -> чёрные */
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar [class*='icon-nav-'] { filter: brightness(0); }
+/* боковая панель: иконки чёрные и при наведении (раньше становились цветными) */
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) [class*='icon-nav-'] { filter: brightness(0); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) [class*='hover-icon-nav-']:hover { color: var(--y21-text) !important; }
+/* кнопка Upgrade Now: белый текст на тёмной кнопке */
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a[href='/internal/membership'] p { color: #fff !important; }
