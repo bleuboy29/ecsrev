@@ -1242,6 +1242,33 @@ SVC.PointsService={AwardPoints=nothing,GetGamePointBalance=function() return 0 e
 SVC.MarketplaceService={UserOwnsGamePassAsync=function() return false end,PlayerOwnsAsset=function() return false end,PromptPurchase=nothing,PromptGamePassPurchase=nothing,PromptProductPurchase=nothing,GetProductInfo=function() return {Name='',PriceInRobux=0} end,PromptPurchaseFinished=sigNew(),PromptGamePassPurchaseFinished=sigNew()}
 SVC.GamePassService={PlayerHasPass=function() return false end}
 SVC.PhysicsService={CreateCollisionGroup=nothing,RegisterCollisionGroup=nothing,CollisionGroupSetCollidable=nothing,SetPartCollisionGroup=nothing}
+-- events used by click detectors, players, services
+for _,n in ipairs({'MouseClick','RightMouseClick','MouseHoverEnter','MouseHoverLeave','ChildAdded','ChildRemoved','Ended','Played','PlayerAdded','PlayerRemoving','Chatted'}) do SIGS[n]=1 EVN[n]=1 end
+local EV={ChildAdded=1,ChildRemoved=1,DescendantAdded=1,DescendantRemoving=1,Changed=1,AncestryChanged=1,Chatted=1}
+local function events(t)
+ if type(t)~='table' or getmetatable(t) then return end
+ setmetatable(t,{__index=function(o,k) if EV[k] then local s=sigNew() rawset(o,k,s) return s end end})
+end
+for _,v in pairs(SVC) do events(v) end events(PLR) events(CHAR)
+for k in pairs(EV) do if rawget(PLR,k)==nil then PLR[k]=sigNew() end end
+-- methods on place objects
+local nothing=function() end
+local extra={Play=nothing,Stop=nothing,Pause=nothing,Resume=nothing,Emit=nothing,Clear=nothing,BreakJoints=nothing,MakeJoints=nothing}
+for k,f in pairs(extra) do METH[k]=f VIMETH[k]=VIMETH[k] or f end
+METH.Remove=METH.Destroy VIMETH.Remove=VIMETH.Destroy
+-- old lowercase spellings
+for _,T2 in ipairs({METH,VIMETH}) do
+ T2.clone=T2.Clone T2.destroy=T2.Destroy T2.remove=T2.Destroy T2.children=T2.GetChildren T2.getChildren=T2.GetChildren
+ T2.findFirstChild=T2.FindFirstChild T2.isA=T2.IsA T2.breakJoints=T2.BreakJoints T2.makeJoints=T2.MakeJoints T2.moveTo=T2.MoveTo
+end
+local ALIAS={clone=1,destroy=1,remove=1,Remove=1,children=1,getChildren=1,findFirstChild=1,isA=1,breakJoints=1,makeJoints=1,moveTo=1}
+for k in pairs(extra) do ALIAS[k]=1 end
+local ai,an=M.__index,M.__newindex
+M.__index=function(o,k) if ALIAS[k] then return METH[k] end return ai(o,k) end
+M.__newindex=function(o,k,v)
+ an(o,k,v)
+ if k=='Parent' and v and rawget(v,'__id') then rs(v,'ChildAdded'):Fire(o) end
+end
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
