@@ -2538,7 +2538,7 @@ function physScan(){
     PH.w.addBody(b); PH.bodies.push({b,list});
     // anchored geometry around this assembly (its whole fall area)
     let r=8; for(const p of asm) r=Math.max(r,Math.hypot(p.x-cx,p.z-cz)+Math.abs(p.y-cy)+8);
-    for(const q of near(cx,cz,r)){ if(!q.cc||q.gone||PH.st.has(q)||(q.id!==undefined&&PH.un.has(q.id))||q.y-q.hh>cy+r) continue; PH.st.add(q);
+    for(const q of near(cx,cz,r)){ if(!q.cc||q.gone||q.ter||PH.st.has(q)||(q.id!==undefined&&PH.un.has(q.id))||q.y-q.hh>cy+r) continue; PH.st.add(q);
       const g=new CANNON.Body({mass:0}), R=q.oR||q.R; let h;
       if(q.oR) h=new CANNON.Vec3(q.ox/2,q.oy/2,q.oz/2); else if(R) h=new CANNON.Vec3(q.sx/2,q.sy/2,q.sz/2); else h=new CANNON.Vec3(q.hw,q.hh,q.hd);
       g.addShape(new CANNON.Box(h)); g.position.set(q.x,q.y,q.z); if(R){ const k=physQ(R); g.quaternion.set(k.x,k.y,k.z,k.w); } PH.w.addBody(g); }
@@ -2567,7 +2567,7 @@ function addTerrain(d){
     g.setAttribute('position',new THREE.BufferAttribute(t.pos,3)); g.setAttribute('normal',new THREE.BufferAttribute(t.nor,3)); g.setAttribute('color',new THREE.BufferAttribute(t.col,3)); g.setIndex(new THREE.BufferAttribute(t.idx,1));
     const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,transparent:t.water,opacity:t.water?.6:1,depthWrite:!t.water,side:t.water?THREE.DoubleSide:THREE.FrontSide}));
     m.receiveShadow=true; m.castShadow=false; m.visible=!LOADING; scene.add(m); TERR.push(m); }
-  const b=d.box; for(let i=0;i<b.length;i+=6){ const p={x:b[i],y:b[i+1],z:b[i+2],hw:b[i+3],hh:b[i+4],hd:b[i+5],s:0,cc:1}; parts.push(p); gadd(p); }
+  const b=d.box; for(let i=0;i<b.length;i+=6){ const p={x:b[i],y:b[i+1],z:b[i+2],hw:b[i+3],hh:b[i+4],hd:b[i+5],s:0,cc:1,ter:1}; parts.push(p); gadd(p); }
 }
 
 function makeLua(){
@@ -3818,6 +3818,11 @@ function frame(now){
   } else if(RDcull){ RDcull=false; for(const m of WM) m.visible=true; for(const q of BASE) q.bm.visible=true; }
   if(window.MP && MP.update) MP.update(dt);
   renderer.render(scene,cam);
+  { const t=performance.now(), S=window.__perf||(window.__perf={t,n:0}); S.n++;
+    if(t-S.t>5000){ const box=new THREE.Box3(); for(const m of TERR) box.expandByObject(m);
+      const v=o=>[o.x,o.y,o.z].map(Math.round).join(',');
+      console.log('[perf] fps '+(S.n*1000/(t-S.t)).toFixed(1)+' | draw calls '+renderer.info.render.calls+' | triangles '+renderer.info.render.triangles+' | physics bodies '+(PH.w?PH.w.bodies.length:0)+' | terrain meshes '+TERR.length+(TERR.length?' from '+v(box.min)+' to '+v(box.max):'')+' | player '+v(P));
+      S.t=t; S.n=0; } }
   wgUpdate();
   if(mnu.classList.contains('open')) avRender();
 }
