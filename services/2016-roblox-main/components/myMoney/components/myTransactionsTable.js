@@ -25,6 +25,8 @@ const DescriptionEntry = props => {
   let link = '';
   /**@type {string | JSX.Element} */
   let noun = '';
+  // записи без предмета (награды, выдача админом) показываем текстом
+  if (props.details && props.details.text) return <span>{props.details.text}</span>;
   if (props.assetDetails) {
     noun = props.assetDetails.name;
     link = getItemUrl({assetId: props.assetDetails.id, name: props.assetDetails.name});
