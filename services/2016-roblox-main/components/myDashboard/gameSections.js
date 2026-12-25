@@ -3,6 +3,8 @@ import { createUseStyles } from "react-jss";
 import { getGameList, getGameSorts } from "../../services/games";
 import { multiGetUniverseIcons } from "../../services/thumbnails";
 import SmallGameCard from "../smallGameCard";
+import { getTheme, themeType } from "../../services/theme";
+import { is2021 } from "../../services/siteYear";
 
 const useStyles = createUseStyles({
   header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' },
@@ -57,8 +59,8 @@ const GameSections = () => {
 
   const section = (title, list, emptyText) => <div className='mt-4'>
     <div className={s.header}>
-      <h3 className={s.title}>{title}</h3>
-      <a className={s.seeAll} href='/games'>See All</a>
+      <h3 className={s.title + ' home-subheader'}>{title}</h3>
+      <a className={s.seeAll + ' home-seeall'} href='/games'>See All{is2021(getTheme(), themeType) ? ' \u2192' : ''}</a>
     </div>
     {list.length === 0
       ? <div className={'card p-3 ' + s.empty}>{games === null ? 'Loading...' : emptyText}</div>
@@ -80,7 +82,7 @@ const GameSections = () => {
   </div>;
 
   return <>
-    {section('Continue Playing', recent, 'No games yet')}
+    {section(is2021(getTheme(), themeType) ? 'Recent' : 'Continue Playing', recent, 'No games yet')}
     {section('Recommended', games || [], 'No games yet')}
   </>;
 };
