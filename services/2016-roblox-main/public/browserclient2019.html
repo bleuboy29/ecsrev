@@ -936,6 +936,31 @@ Ray={new=function(o,d) return {Origin=o,Direction=d} end}
 Font={new=function(f) return {Family=f} end,fromEnum=function(e) return {Family=e.Name} end}
 Color3.fromHex=function(h) h=tostring(h):gsub('#','') return c3((tonumber(h:sub(1,2),16) or 0)/255,(tonumber(h:sub(3,4),16) or 0)/255,(tonumber(h:sub(5,6),16) or 0)/255) end
 math.noise=math.noise or function() return 0 end
+-- clone, reparent, remotes and bindables
+function METH.Clone(o) return wrap(N.clone(o.__id)) end
+local pn=M.__newindex
+M.__newindex=function(o,k,v)
+ local id=rawget(o,'__id')
+ if k=='Parent' and N.cls(id)~='Tool' then N.setpar(id, v and rawget(v,'__id') or 0) return end
+ pn(o,k,v)
+end
+local REM=setmetatable({},{__mode='k'})
+local function rs(o,n) local t=REM[o] if not t then t={} REM[o]=t end if not t[n] then t[n]=sigNew() end return t[n] end
+local function cb(o,n) local d=rawget(o,'_d') if d then return d.p[n] end return rawget(o,n) end
+local function call(o,n,...) local t=0 while not cb(o,n) and t<150 do wait(0.03) t=t+1 end local f=cb(o,n) if f then return f(...) end end
+local R={}
+function R.FireServer(o,...) rs(o,'OnServerEvent'):Fire(PLR,...) end
+function R.FireClient(o,p,...) rs(o,'OnClientEvent'):Fire(...) end
+function R.FireAllClients(o,...) rs(o,'OnClientEvent'):Fire(...) end
+function R.InvokeServer(o,...) return call(o,'OnServerInvoke',PLR,...) end
+function R.InvokeClient(o,p,...) return call(o,'OnClientInvoke',...) end
+function R.Fire(o,...) rs(o,'Event'):Fire(...) end
+function R.Invoke(o,...) return call(o,'OnInvoke',...) end
+for k,f in pairs(R) do VIMETH[k]=f METH[k]=f end
+local RE={OnServerEvent=1,OnClientEvent=1,Event=1}
+local vi,mi=VIM.__index,M.__index
+VIM.__index=function(o,k) if RE[k] then return rs(o,k) end return vi(o,k) end
+M.__index=function(o,k) if RE[k] then return rs(o,k) end if R[k] then return R[k] end return mi(o,k) end
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
@@ -1266,6 +1291,7 @@ function buildGui(list){
     if(NODES[g.id]) NODES[g.id].g=o;
   }
 }
+const STORE = {}; let CN = 0;
 const NODES = {}, QUEUE = []; let WS = 0, HAS_TREE = false, WORKER = null, LUA = null;
 const ui = document.createElement('div'); ui.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99;background:#000a;color:#fff;font:13px sans-serif;padding:4px 8px;border-radius:4px;display:none;pointer-events:none';
 document.body.appendChild(ui);
@@ -1325,7 +1351,7 @@ function clearWorld(){
   for(const m of WM){ scene.remove(m); m.geometry.dispose(); } WM.length=0;
   for(const m of DYN){ scene.remove(m); } DYN.length=0;
   parts.length=0; GRID.clear(); BIG.length=0; SPS.length=0; BLD.clear(); SBLD.clear(); QUEUE.length=0; TG.clear(); TBIG.length=0; P.cl=null;
-  for(const k in NODES) delete NODES[k]; WS=0; HAS_TREE=false;
+  for(const k in NODES) delete NODES[k]; for(const k in STORE) delete STORE[k]; WS=0; HAS_TREE=false;
   GUIROOT.textContent=''; GEL.clear(); SG=0;
   wbReset();
   if(LUA) LUA.stop();
@@ -1406,7 +1432,8 @@ function rbxWorker(){
       const pa=st[st.length-1]; if(pa){ const v=q.scale?q.scale.sub:null, f=x=>{ const n=parseFloat(x); return isNaN(n)?1:n; };
         pa.sm={t:q.meshtype?parseInt(q.meshtype.txt):5, sc:v?[f(v.X),f(v.Y),f(v.Z)]:[1,1,1], id:(q.meshid?q.meshid.txt+' '+Object.values(q.meshid.sub).join(' '):'')+' '+(q.meshcontent?q.meshcontent.txt+' '+Object.values(q.meshcontent.sub).join(' '):''), tx:(q.textureid?q.textureid.txt+' '+Object.values(q.textureid.sub).join(' '):'')+' '+(q.texturecontent?q.texturecontent.txt+' '+Object.values(q.texturecontent.sub).join(' '):'')}; }
       return; }
-    if(!inWS||!q.size||!q.cframe||it.c==='Camera'||it.c==='Terrain') return;
+    const stor=!inWS&&st.some(a=>/^(ReplicatedStorage|ServerStorage|Lighting|ReplicatedFirst)$/.test(a.c));
+    if((!inWS&&!stor)||!q.size||!q.cframe||it.c==='Camera'||it.c==='Terrain') return;
 
     const S=q.size.sub, C=q.cframe.sub, g=k=>parseFloat(C[k])||0, o=nb*SZ, fnum=x=>{ const n=parseFloat(x); return isNaN(n)?1:n; };
     let X=parseFloat(S.X)||1, Y=parseFloat(S.Y)||1, Z=parseFloat(S.Z)||1, sh=0;
@@ -1426,13 +1453,15 @@ function rbxWorker(){
     if(OPT.cull&&!cc0&&big<OPT.cull) return;
     const pn0=st.length&&st[st.length-1].pr.name?dec(st[st.length-1].pr.name.txt):'', clb=(it.c==='TrussPart'||CLIMBRE.test(nm)||CLIMBRE.test(pn0))?32:0;
     const col=partColor(q); let mrec=null, trv=num(q.transparency,0);
-    if(OPT.real&&(it.c==='MeshPart'||(sm&&sm.t===5))&&!sh&&mshN<3000&&trv<.99){
+    if(!stor&&OPT.real&&(it.c==='MeshPart'||(sm&&sm.t===5))&&!sh&&mshN<3000&&trv<.99){
       const cs=k=>q[k]?q[k].txt+' '+Object.values(q[k].sub).join(' '):'', idOf=t=>{ const m=/(?:rbxassetid:\/\/|[?&]id=)(\d+)/i.exec(t); return m?m[1]:null; };
       if(it.c!=='MeshPart'){ const fid=idOf(sm.id); if(fid){ mrec={m:fid,t:idOf(sm.tx||''),n:1,p:[g('X'),g('Y'),g('Z')],s:[sm.sc[0],sm.sc[1],sm.sc[2]],r:[g('R00'),g('R01'),g('R02'),g('R10'),g('R11'),g('R12'),g('R20'),g('R21'),g('R22')],c:col,tr:trv}; mshN++; trv=1; } } else {
       const mid=idOf(cs('meshid')+' '+cs('meshcontent'));
       if(mid){ mrec={m:mid,t:idOf(cs('textureid')+' '+cs('texturecontent')),p:[g('X'),g('Y'),g('Z')],s:[X,Y,Z],r:[g('R00'),g('R01'),g('R02'),g('R10'),g('R11'),g('R12'),g('R20'),g('R21'),g('R22')],c:col,tr:trv}; mshN++; trv=1; }
     } }
-    out.set([g('X'),g('Y'),g('Z'),X,Y,Z,g('R00'),g('R01'),g('R02'),g('R10'),g('R11'),g('R12'),g('R20'),g('R21'),g('R22'),col,sh,trv,(q.cancollide&&q.cancollide.txt.trim()==='false'?0:1)|(it.c==='SpawnLocation'?2:0)|surf(q)|clb,it.id],o); if(mrec) mshs.push(mrec);
+    const rec=[g('X'),g('Y'),g('Z'),X,Y,Z,g('R00'),g('R01'),g('R02'),g('R10'),g('R11'),g('R12'),g('R20'),g('R21'),g('R22'),col,sh,trv,(q.cancollide&&q.cancollide.txt.trim()==='false'?0:1)|(it.c==='SpawnLocation'?2:0)|surf(q)|clb,it.id];
+    if(stor){ postMessage({t:'s',id:it.id,a:rec}); return; }
+    out.set(rec,o); if(mrec) mshs.push(mrec);
     if(++nb>=4000) flush();
   }
   function tag(s){
@@ -1728,6 +1757,7 @@ function loadPlace(f, fromNet){
     if(d.t==='tree') HAS_TREE=d.v;
     else if(d.t==='p'){ QUEUE.push({a:d.a,o:0}); }
     else if(d.t==='n'){ for(const r of d.a){ NODES[r[0]]={id:r[0],p:r[1],c:r[2],n:r[3],ch:[]}; if(r[2]==='Workspace') WS=r[0]; if(r[2]==='StarterGui') SG=r[0]; } for(const r of d.a){ const p=NODES[r[1]]; if(p) p.ch.push(NODES[r[0]]); } }
+    else if(d.t==='s') STORE[d.id]=d.a;
     else if(d.t==='u') for(const g of d.a) w.guis.push(g);
     else if(d.t==='m'){ for(const r of d.a) MQ.push(r); meshKick(); }
     else if(d.t==='g') LST=Math.min(.9,d.v*.9);
@@ -1845,13 +1875,25 @@ function makeLua(){
     pp:()=>[P.x,P.y,P.z,P.yaw||0],
     svc:n=>{ for(const k in NODES) if(NODES[k].c===n) return NODES[k].id; return 0; },
     bp:s=>{ if(window.BPUI) BPUI.set(s); },
+    clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
+        const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0] : n.data||STORE[n.id];
+        const m=NODES[id]={id,p:pid,c:n.c,n:n.n,ch:[],data}; m.ch=n.ch.map(c=>copy(c,id)); return m; };
+      return NODES[i]?copy(NODES[i],0).id:0; },
+    setpar:(i,par)=>{ const n=NODES[i]; if(!n) return; const old=NODES[n.p]; if(old){ const k=old.ch.indexOf(n); if(k>=0) old.ch.splice(k,1); }
+      n.p=par||0; const np=NODES[par]; if(np) np.ch.push(n);
+      let inw=false; for(let x=np;x;x=NODES[x.p]) if(x.id===WS){ inw=true; break; }
+      const walk=m=>{ const d=m.data||STORE[m.id];
+        if(inw&&!m.part&&d){ m.data=d; m.part={x:d[0],y:d[1],z:d[2],sx:d[3],sy:d[4],sz:d[5],R:d.slice(6,15),col:d[15],shp:d[16],tr:d[17],cc:d[18]&1,gone:false}; dyn(m.part); dsync(m.part); }
+        else if(!inw&&m.part){ const q=m.part; m.data=[q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0]; q.gone=true; dyn(q); dsync(q); if(q.dm){ scene.remove(q.dm); const k=DYN.indexOf(q.dm); if(k>=0) DYN.splice(k,1); } m.part=null; }
+        m.ch.forEach(walk); };
+      walk(n); },
     mk:(cls,nm)=>{ const id=1e9+(++MKN); const p={x:0,y:0,z:0,sx:4,sy:1,sz:2,col:0xa3a2a5,tr:0,cc:1,R:[1,0,0,0,1,0,0,0,1],hw:2,hh:.5,hd:1,gone:false};
       NODES[id]={id,p:WS,c:cls,n:nm,ch:[],part:p}; if(NODES[WS]) NODES[WS].ch.push(NODES[id]); dyn(p); return id; },
     gu:(i,k)=>{ const g=NODES[i]&&NODES[i].g; if(!g) return undefined; const d=g.d, f=c=>[((c>>16)&255)/255,((c>>8)&255)/255,(c&255)/255];
       return k==='Text'?d.tx:k==='Visible'?d.vis:k==='TextColor3'?f(d.tc):k==='BackgroundColor3'?f(d.bg):d.bt; },
     su:(i,k,a,b,c)=>{ const g=NODES[i]&&NODES[i].g; if(!g) return; const d=g.d, h=()=>(Math.round(a*255)<<16)|(Math.round(b*255)<<8)|Math.round(c*255);
       if(k==='Text') d.tx=String(a); else if(k==='Visible') d.vis=!!a; else if(k==='TextColor3') d.tc=h(); else if(k==='BackgroundColor3') d.bg=h(); else d.bt=+a; applyG(g); },
-    watch:i=>watch.add(i), del:i=>{ { const ge=GEL.get(i); if(ge) ge.remove(); } const n=NODES[i]; if(!n) return; if(n.part){ n.part.gone=true; if(n.part.dm) n.part.dm.visible=false; else dyn(n.part); dsync(n.part); } if(n.p&&NODES[n.p]){ const c=NODES[n.p].ch; c.splice(c.indexOf(n),1); } },
+    watch:i=>watch.add(i), del:i=>{ { const ge=GEL.get(i); if(ge) ge.remove(); } const n=NODES[i]; if(!n) return; for(const c of [...n.ch]) N.del(c.id); if(n.part){ n.part.gone=true; if(n.part.dm) n.part.dm.visible=false; else dyn(n.part); dsync(n.part); } if(n.p&&NODES[n.p]){ const c=NODES[n.p].ch; c.splice(c.indexOf(n),1); } },
     src:i=>{ const s=WORKER.scripts.find(s=>s.id===i); if(!s) return ''; if(s.l===undefined){ try{ s.l=luau(s.s); }catch(e){ note('Luau conversion failed for '+s.n+': '+e); s.l=s.s; } } return s.l; },
     gp:(i,k)=>{ const p=NODES[i].part; if(!p) return undefined;
       if(k==='p') return [p.x,p.y,p.z]; if(k==='s') return [p.sx,p.sy,p.sz]; if(k==='c') return [((p.col>>16)&255)/255,((p.col>>8)&255)/255,(p.col&255)/255];
