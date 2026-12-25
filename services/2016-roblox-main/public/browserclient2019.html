@@ -1928,7 +1928,7 @@ function finish(){
   WORKER.terminate();
 }
 function rbxWorker(){
-  let mshs=[],mshN=0; const NEED=new Set(['timeofday','clocktime','geographiclatitude','textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','texture','studspertileu','studspertilev','style','soundid','volume','looped','playing','rightsurface','leftsurface','frontsurface','backsurface']);
+  let mshs=[],mshN=0; const NEED=new Set(['anchored','timeofday','clocktime','geographiclatitude','textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','texture','studspertileu','studspertilev','style','soundid','volume','looped','playing','rightsurface','leftsurface','frontsurface','backsurface']);
   const GUIC=new Set(['ScreenGui','Frame','TextLabel','TextButton','TextBox','ImageLabel','ImageButton','ScrollingFrame','UICorner','BillboardGui','SurfaceGui']);
   const dec=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
   const NOWS=new Set(['ReplicatedStorage','ServerStorage','ServerScriptService','StarterPack','StarterGui','StarterPlayer','Lighting','ReplicatedFirst','Teams','SoundService']); const SZ=20; let buf='',st=[],pr=null,pd=0,sub='',nid=0,nn=0,tree=false,out=new Float32Array(SZ*4000),nb=0,nodes=[],scripts=[],guis=[];
@@ -1953,6 +1953,7 @@ function rbxWorker(){
   function done(){
     const it=st.pop(), q=it.pr, nm=q.name?dec(q.name.txt):'';
     const inWS=!st.some(a=>NOWS.has(a.c));
+    if(q.anchored&&q.anchored.txt.trim()==='false') postMessage({t:'un',id:it.id});
     if(it.c==='Lighting'){ let h=14; if(q.timeofday){ const m=q.timeofday.txt.trim().split(':'); h=(+m[0]||0)+(+m[1]||0)/60+(+m[2]||0)/3600; } else if(q.clocktime) h=num(q.clocktime,14);
       postMessage({t:'lt',h,lat:num(q.geographiclatitude,41.733)}); }
     if(tree&&(++nn<OPT.nodecap||/Script$|Gui|Frame|Label|Button|Box|Folder|Model|Workspace|UICorner|Value|Event|Function/.test(it.c))) nodes.push([it.id,it.p,it.c,nm,/Value$/.test(it.c)&&q.value?q.value.txt:null]);
@@ -2295,13 +2296,14 @@ function loadPlace(f, fromNet){
   window.CURPLACE = f; if(!fromNet && window.MP && MP.onPlace) MP.onPlace(f);
   chatReset();
   if(WORKER) WORKER.terminate();
-  clearWorld(); LOADING=true; showLS(f.name); window.__lt=null; setTime(14);
+  clearWorld(); physReset(); LOADING=true; showLS(f.name); window.__lt=null; setTime(14);
   const OPT={real:QS.get('realmesh')!=='0',meshes:QS.get('meshes')||'collide',cull:+(QS.get('cull')||0),nodecap:+(QS.get('nodes')||300000)};
   const w = WORKER = new Worker(URL.createObjectURL(new Blob(['var OPT='+JSON.stringify(OPT)+';('+rbxWorker.toString()+')()'],{type:'text/javascript'})));
   w.done=false; w.scripts=null; w.guis=[];
   w.onmessage=e=>{
     const d=e.data;
     if(d.t==='tree') HAS_TREE=d.v;
+    else if(d.t==='un') PH.un.add(d.id);
     else if(d.t==='lt'){ window.__lt={lat:d.lat}; try{ localStorage.removeItem('sunDir'); }catch(_){} setTime(d.h); }
     else if(d.t==='p'){ QUEUE.push({a:d.a,o:0}); }
     else if(d.t==='n'){ for(const r of d.a){ NODES[r[0]]={id:r[0],p:r[1],c:r[2],n:r[3],v:r[4],ch:[]}; if(r[2]==='Workspace') WS=r[0]; if(r[2]==='StarterGui') SG=r[0]; } for(const r of d.a){ const p=NODES[r[1]]; if(p) p.ch.push(NODES[r[0]]); } }
@@ -2423,6 +2425,55 @@ function dsync(p){
   if(_isTilt(r)){ p.ob=1; p.ox=p.sx; p.oy=p.sy; p.oz=p.sz; p.oR=r; p.oax=null; } else p.ob=0;
   if(p.cc&&!p.gone){ parts.push(p); gadd(p); }
 }
+// ===== rigid-body physics for unanchored assemblies (cannon.js) =====
+const PH={un:new Set(),done:new Set(),w:null,bodies:[],st:new Set(),last:0,scan:0,n:0};
+const PH_MAX_ASM=250, PH_MAX_ALL=700;
+function physReset(){ PH.un.clear(); PH.done.clear(); PH.st.clear(); PH.bodies.length=0; PH.w=null; PH.n=0; }
+if(QS.get('phys')!=='0'){ const c=document.createElement('script'); c.src='https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js'; c.onload=()=>requestAnimationFrame(physLoop); c.onerror=()=>window.__log('warn','[physics] cannon.js did not load'); document.head.appendChild(c); }
+const physQ=R=>new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(R[0],R[1],R[2],0,R[3],R[4],R[5],0,R[6],R[7],R[8],0,0,0,0,1));
+const physHalf=p=>new CANNON.Vec3(Math.max(.05,p.sx/2-.02),Math.max(.05,p.sy/2-.02),Math.max(.05,p.sz/2-.02));
+const touch=(a,b)=>Math.abs(a.x-b.x)<=a.hw+b.hw+.06&&Math.abs(a.y-b.y)<=a.hh+b.hh+.06&&Math.abs(a.z-b.z)<=a.hd+b.hd+.06;
+function physScan(){
+  const free=new Set();
+  for(const id of PH.un){ const n=NODES[id]; if(!n||!n.part||PH.done.has(id)||n.part.gone||!n.part.cc||!n.part.R) continue;
+    let x=n; while(x&&x.id!==WS) x=NODES[x.p]; if(x) free.add(n.part); }
+  if(!free.size) return;
+  if(!PH.w){ PH.w=new CANNON.World(); PH.w.gravity.set(0,-196.2,0); PH.w.broadphase=new CANNON.SAPBroadphase(PH.w); PH.w.solver.iterations=12; PH.w.allowSleep=true; PH.w.defaultContactMaterial.friction=.5; PH.w.defaultContactMaterial.restitution=0; }
+  while(free.size){
+    const first=free.values().next().value, asm=[first]; free.delete(first);
+    for(let i=0;i<asm.length;i++) for(const q of near(asm[i].x,asm[i].z,Math.max(asm[i].hw,asm[i].hd)+1)) if(free.has(q)&&touch(asm[i],q)){ free.delete(q); asm.push(q); }
+    for(const p of asm) PH.done.add(p.id);
+    if(asm.length>PH_MAX_ASM||PH.n+asm.length>PH_MAX_ALL){ window.__log('warn','[physics] assembly of '+asm.length+' parts is too big, left static'); continue; }
+    PH.n+=asm.length;
+    let m=0,cx=0,cy=0,cz=0; for(const p of asm){ const v=p.sx*p.sy*p.sz; m+=v; cx+=p.x*v; cy+=p.y*v; cz+=p.z*v; } cx/=m; cy/=m; cz/=m;
+    const b=new CANNON.Body({mass:Math.max(1,m*.7)}); b.position.set(cx,cy,cz); b.sleepSpeedLimit=.5; b.sleepTimeLimit=.5;
+    const list=asm.map(p=>{ const q=physQ(p.R), off=new CANNON.Vec3(p.x-cx,p.y-cy,p.z-cz); b.addShape(new CANNON.Box(physHalf(p)),off,new CANNON.Quaternion(q.x,q.y,q.z,q.w)); return {p,q,off:new THREE.Vector3(off.x,off.y,off.z)}; });
+    PH.w.addBody(b); PH.bodies.push({b,list});
+    // anchored geometry around this assembly (its whole fall area)
+    let r=8; for(const p of asm) r=Math.max(r,Math.hypot(p.x-cx,p.z-cz)+Math.abs(p.y-cy)+8);
+    for(const q of near(cx,cz,r)){ if(!q.cc||q.gone||PH.st.has(q)||(q.id!==undefined&&PH.un.has(q.id))||q.y-q.hh>cy+r) continue; PH.st.add(q);
+      const g=new CANNON.Body({mass:0}), R=q.oR||q.R; let h;
+      if(q.oR) h=new CANNON.Vec3(q.ox/2,q.oy/2,q.oz/2); else if(R) h=new CANNON.Vec3(q.sx/2,q.sy/2,q.sz/2); else h=new CANNON.Vec3(q.hw,q.hh,q.hd);
+      g.addShape(new CANNON.Box(h)); g.position.set(q.x,q.y,q.z); if(R){ const k=physQ(R); g.quaternion.set(k.x,k.y,k.z,k.w); } PH.w.addBody(g); }
+  }
+}
+function physLoop(now){
+  requestAnimationFrame(physLoop);
+  const dt=Math.min(.05,(now-(PH.last||now))/1000); PH.last=now;
+  if(LOADING||!WS) { PH.scan=now+1500; return; }
+  if(now>PH.scan){ PH.scan=now+2000; physScan(); }
+  if(!PH.w||!dt) return;
+  PH.w.step(1/120,dt,6);
+  const v=new THREE.Vector3(), bq=new THREE.Quaternion(), mx=new THREE.Matrix4();
+  for(const {b,list} of PH.bodies){ if(b.sleepState===CANNON.Body.SLEEPING||b.position.y<-500) continue;
+    bq.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
+    for(const it of list){ const p=it.p; if(p.gone) continue; v.copy(it.off).applyQuaternion(bq);
+      const x=b.position.x+v.x, y=b.position.y+v.y, z=b.position.z+v.z, e=mx.makeRotationFromQuaternion(bq.clone().multiply(it.q)).elements;
+      const R=[e[0],e[4],e[8],e[1],e[5],e[9],e[2],e[6],e[10]];
+      if(Math.hypot(x-p.x,y-p.y,z-p.z)<.01&&R.every((n,i)=>Math.abs(n-p.R[i])<.002)) continue;
+      dyn(p); p.x=x; p.y=y; p.z=z; p.R=R; dsync(p); } }
+}
+
 function makeLua(){
   const watch=new Set(), touching=new Set(); let MKN=0;
   const N={
@@ -2472,7 +2523,7 @@ function makeLua(){
           const end=p.y-p.hh<=floor; if(end){ p.y=floor+p.hh; p.falling=false; } dsync(p); if(!end) requestAnimationFrame(step); }; requestAnimationFrame(step); } },
     clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
         const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,((q.fl||0)&~1)|(q.cc?1:0)] : n.data||STORE[n.id];
-        const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; const sn=SOUNDS.get(n.id); if(sn) SOUNDS.set(id,Object.assign({},sn)); const dl=DECALS.get(n.id); if(dl) DECALS.set(id,dl.map(d=>Object.assign({},d,{pose:null}))); m.ch=n.ch.map(c=>copy(c,id)); return m; };
+        const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; if(PH.un.has(n.id)) PH.un.add(id); const sn=SOUNDS.get(n.id); if(sn) SOUNDS.set(id,Object.assign({},sn)); const dl=DECALS.get(n.id); if(dl) DECALS.set(id,dl.map(d=>Object.assign({},d,{pose:null}))); m.ch=n.ch.map(c=>copy(c,id)); return m; };
       if(!NODES[i]) return 0; const top=copy(NODES[i],0), list=[];
       const gw=(a,b)=>{ const e=GEL.get(a.id), o=e&&e._o; if(o) list.push(Object.assign({},o.g,{id:b.id,p:b.p,bb:null,bg:o.d.bg,bt:o.d.bt,tx:o.d.tx,tc:o.d.tc,vis:String(o.d.vis),en:String(o.d.en)})); a.ch.forEach((c,k)=>gw(c,b.ch[k])); };
       gw(NODES[i],top); if(list.length){ buildGui(list); const e=GEL.get(top.id); if(e) e.remove(); }
