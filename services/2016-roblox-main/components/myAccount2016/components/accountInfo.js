@@ -3,6 +3,7 @@ import { createUseStyles } from "react-jss";
 import getFlag from "../../../lib/getFlag";
 import { setUserDescription } from "../../../services/accountInformation";
 import { getTheme, setTheme } from "../../../services/theme";
+import { getSiteYear, setSiteYear } from "../../../services/siteYear";
 import AuthenticationStore from "../../../stores/authentication";
 import useCardStyles from "../../userProfile/styles/card";
 import MyAccountStore from "../stores/myAccountStore"
@@ -126,6 +127,20 @@ const AccountInfo = props => {
                 <option value='obc2016'>OBC Theme</option>
                 <option value='korone'>Korone</option>
                 <option value='syntax'>Syntax</option>
+              </select>
+            </div>
+          </div>
+          <div className='row mt-2'>
+            <div className='col pe-0'>
+              <input className={'form-control ' + s.select + ' ' + s.disabled} value='Site Year' readOnly={true} type='text'></input>
+            </div>
+            <div className='col ps-0 pe-0'>
+              <select className={'form-control ' + s.select} value={getSiteYear()} onChange={(ev) => {
+                setSiteYear(ev.currentTarget.value);
+                window.location.reload();
+              }}>
+                <option value='2016'>2016 (Default)</option>
+                <option value='2021'>2021</option>
               </select>
             </div>
           </div>
