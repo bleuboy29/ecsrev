@@ -1876,6 +1876,7 @@ function meshPlace(rec,g){
 function meshKick(){ while(MACT<6&&MQ.length){ const rec=MQ.shift(), gen=MGEN; MACT++;
   meshGeo(rec.m).then(g=>{ if(gen===MGEN) meshPlace(rec,g); },()=>{ if(gen===MGEN) meshPlace(rec,null); }).then(()=>{ MACT--; meshKick(); }); } }
 function clearWorld(){
+  for(const m of TERR){ scene.remove(m); m.geometry.dispose(); } TERR.length=0;
   for(const m of MESHL) scene.remove(m); MESHL.length=0; decalClear(); soundClear(); MESHC.clear(); TEXC.clear(); MQ.length=0; MGEN++;
   try{ lsUpdate(''); }catch(_){}
   for(const q of BASE) { scene.remove(q.bm); q.bm.geometry.dispose(); } BASE.length=0;
@@ -1928,7 +1929,7 @@ function finish(){
   WORKER.terminate();
 }
 function rbxWorker(){
-  let mshs=[],mshN=0; const NEED=new Set(['anchored','timeofday','clocktime','geographiclatitude','textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','texture','studspertileu','studspertilev','style','soundid','volume','looped','playing','rightsurface','leftsurface','frontsurface','backsurface']);
+  let mshs=[],mshN=0; const NEED=new Set(['smoothgrid','materialcolors','anchored','timeofday','clocktime','geographiclatitude','textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','texture','studspertileu','studspertilev','style','soundid','volume','looped','playing','rightsurface','leftsurface','frontsurface','backsurface']);
   const GUIC=new Set(['ScreenGui','Frame','TextLabel','TextButton','TextBox','ImageLabel','ImageButton','ScrollingFrame','UICorner','BillboardGui','SurfaceGui']);
   const dec=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
   const NOWS=new Set(['ReplicatedStorage','ServerStorage','ServerScriptService','StarterPack','StarterGui','StarterPlayer','Lighting','ReplicatedFirst','Teams','SoundService']); const SZ=20; let buf='',st=[],pr=null,pd=0,sub='',nid=0,nn=0,tree=false,out=new Float32Array(SZ*4000),nb=0,nodes=[],scripts=[],guis=[];
@@ -1938,6 +1939,56 @@ function rbxWorker(){
   const num=(q,d)=>q?parseFloat(q.txt)||0:d;
   const BRICK={1:0xf2f3f3,2:0xa1a5a2,3:0xf9e999,5:0xd7c59a,6:0xc2dab8,9:0xe8bac8,11:0x80bbdb,12:0xcb844b,18:0xcc8e69,21:0xc4281c,22:0xc470a0,23:0x0d69ac,24:0xf5cd30,25:0x624732,26:0x1b2a35,27:0x6d6e6c,28:0x287f47,29:0xa1c48c,36:0xf3cf9b,37:0x4b974b,38:0xa05f35,39:0xc1cade,40:0xececec,41:0xcd544b,42:0xc1dff0,43:0x7bb6e8,44:0xf7f18d,45:0xb4d2e4,47:0xd9856c,48:0x84b68d,49:0xf8f184,50:0xece8de,100:0xeec4b6,101:0xda867a,102:0x6e99ca,103:0xc7c1b7,104:0x6b327c,105:0xe29b40,106:0xda8541,107:0x008f9c,108:0x685c43,110:0x435493,111:0xbfb7b1,112:0x6874ac,113:0xe4adc8,115:0xc7d23c,116:0x55a5af,118:0xb7d7d5,119:0xa4bd47,120:0xd9e4a7,121:0xe7ac58,123:0xd36f4c,124:0x923978,125:0xeab892,126:0xa5a5cb,127:0xdcbc81,128:0xae7a59,131:0x9ca3a8,133:0xd5733d,134:0xd8dd56,135:0x74869d,136:0x877c90,137:0xe09864,138:0x958a73,140:0x203a56,141:0x27462d,143:0xcfe2f7,145:0x797988,146:0x958ea3,147:0x938767,148:0x575857,149:0x161d32,150:0xabadac,151:0x789082,153:0x957977,154:0x7b2e2f,157:0xfff67b,158:0xe1a4c2,168:0x756c62,176:0x97695b,178:0xb48455,179:0x898788,180:0xd7a94b,190:0xf9d62e,191:0xe8ab2d,192:0x694028,193:0xcf6024,194:0xa3a2a5,195:0x4667a4,196:0x23478b,198:0x8e4285,199:0x635f62,200:0x828a5d,208:0xe5e4df,209:0xb08e44,210:0x709578,211:0x79b5b5,212:0x9fc3e9,213:0x6c81b7,216:0x904c2a,217:0x7c5c46,218:0x96709f,219:0x6b629b,220:0xa7a9ce,221:0xcd6298,222:0xe4adc8,223:0xdc9095,224:0xf0d5a0,225:0xebb87f,226:0xfdea8d,232:0x7dbbdd,268:0x342b75,301:0x506d54,302:0x5b5d69,303:0x0010b0,304:0x2c651d,305:0x527cae,306:0x335882,307:0x102adc,308:0x3d1585,309:0x348e40,310:0x5b9a4c,311:0x9fa1ac,312:0x592259,313:0x1f801d,315:0x0989cf,316:0x7b007b,317:0x7c9c6b,318:0x8aab85,319:0xb9c4b1,320:0xcacbd1,321:0xa75e9b,322:0x7b2f7b,323:0x94be81,324:0xa8bd99,325:0xdfdfde,327:0x970000,328:0xb1e5a6,329:0x98c2db,330:0xff98dc,331:0xff5959,332:0x750000,333:0xefb838,334:0xf8d96d,335:0xe7e7ec,336:0xc7d4e4,337:0xff9494,338:0xbe6862,339:0x562424,340:0xf1e7c7,341:0xfef3bb,342:0xe0b2d0,345:0x8f4c2a,346:0xd3be96,347:0xe2dcbc,348:0xedeaea,349:0xe9dada,350:0x883e3e,351:0xbc9b5d,352:0xc7ac78,353:0xcabfa3,354:0xbbb3b2,355:0x6c584b,356:0xa0844f,358:0xaba89e,359:0xaf9483,360:0x966766,361:0x564236,362:0x7e683f,363:0x69665c,364:0x5a4c42,365:0x6a3909,1001:0xf8f8f8,1002:0xcdcdcd,1003:0x111111,1004:0xff0000,1005:0xffaf00,1006:0xb480ff,1007:0xa34b4b,1008:0xc1be42,1009:0xffff00,1010:0x0000ff,1011:0x002060,1012:0x2154b9,1013:0x04afec,1014:0xaa5500,1015:0xaa00aa,1016:0xff66cc,1017:0xffaf00,1018:0x12eed4,1019:0x00ffff,1020:0x00ff00,1021:0x3a7d15,1022:0x7f8e64,1023:0x8c5b9f,1024:0xafddff,1025:0xffc9c9,1026:0xb1a7ff,1027:0x9ff3e9,1028:0xccffcc,1029:0xffffcc,1030:0xffcc99,1031:0x6225d1,1032:0xff00bf};
   const to255=v=>Math.round(255*Math.min(1,Math.max(0,parseFloat(v)||0)));
+  // Roblox smooth terrain: decode the SmoothGrid voxels (4 studs) and mesh them with surface nets
+  function terrain(grid,colors){
+    const bytes=v=>v.raw||Uint8Array.from(atob((v.txt||'').replace(/\s+/g,'')),ch=>ch.charCodeAt(0));
+    const g=bytes(grid); if(g.length<14) return; if(g[0]!==1||g[1]!==5){ console.warn('unknown terrain version',g[0],g[1]); return; }
+    const COL=[0,0x0c545c,0x6a7f3f,0x3f7f6b,0x7f663f,0x8a563e,0x8f7e5f,0x8b6d4f,0x666c6f,0x65b0ea,0xc3c7da,0x895a47,0x3a2e24,0x1e1e25,0x665c3b,0xe8a1a1,0x737b6b,0x847b5a,0x81c2e0,0x73844a,0xc6bdb5,0xceadb0,0x94948c];
+    if(colors){ const m=bytes(colors); if(m.length>=69){ const ids=[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]; ids.forEach((id,i)=>{ const o=6+i*3; COL[id]=(m[o]<<16)|(m[o+1]<<8)|m[o+2]; }); } }
+    const chunks=new Map(), list=[], key=(x,y,z)=>x+','+y+','+z; let p=2, cx=0, cy=0, cz=0;
+    while(p+12<=g.length){
+      const rd=a=>((g[p+a]<<24)|(g[p+a+3]<<16)|(g[p+a+6]<<8)|g[p+a+9])|0; cx+=rd(0); cy+=rd(1); cz+=rd(2); p+=12;
+      const mat=new Uint8Array(32768), occ=new Uint8Array(32768); let n=0, any=false;
+      while(n<32768&&p<g.length){ const f=g[p++], m=f&63; const o=(f&64)?g[p++]:(m?255:0); const run=(f&128)?g[p++]+1:1; if(m){ mat.fill(m,n,n+run); occ.fill(o,n,n+run); any=true; } n+=run; }
+      if(any){ const c={x:cx,y:cy,z:cz,mat,occ}; chunks.set(key(cx,cy,cz),c); list.push(c); }
+    }
+    const at=(x,y,z)=>{ const c=chunks.get(key(x>>5,y>>5,z>>5)); if(!c) return 0; const i=(y&31)*1024+(z&31)*32+(x&31); return c.mat[i]|(c.occ[i]<<8); };
+    const E=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+    function build(water){
+      const pos=[], col=[], idx=[], vid=new Map();
+      const dens=v=>{ const m=v&255; return (water?m===1:m>1)?(v>>8)/255:0; };
+      const vert=(x,y,z)=>{ const k=key(x,y,z); let i=vid.get(k); if(i!==undefined) return i;
+        const d=[], ms=[]; for(let c=0;c<8;c++){ const v=at(x+(c&1),y+((c>>1)&1),z+(c>>2)); d[c]=dens(v); ms[c]=v&255; }
+        let sx=0,sy=0,sz=0,n=0,mm=water?1:0,best=0;
+        for(const [a,b] of E){ if((d[a]>=.5)===(d[b]>=.5)) continue; const t=(.5-d[a])/(d[b]-d[a]); sx+=(a&1)+t*((b&1)-(a&1)); sy+=((a>>1)&1)+t*(((b>>1)&1)-((a>>1)&1)); sz+=(a>>2)+t*((b>>2)-(a>>2)); n++; }
+        if(!water) for(let c=0;c<8;c++) if(d[c]>best){ best=d[c]; mm=ms[c]; }
+        i=pos.length/3; pos.push((x+.5+sx/n)*4,(y+.5+sy/n)*4,(z+.5+sz/n)*4);
+        const h=COL[mm]||0x777777; col.push((h>>16&255)/255,(h>>8&255)/255,(h&255)/255); vid.set(k,i); return i; };
+      const seen=new Set();
+      for(const c of list) for(let i=0;i<32768;i++){
+        const m=c.mat[i]; if(water?m!==1:m<2) continue; if(c.occ[i]<128) continue;
+        const q=[c.x*32+(i&31), c.y*32+(i>>10), c.z*32+((i>>5)&31)];
+        for(let a=0;a<3;a++) for(const dir of [1,-1]){
+          const o=q.slice(); o[a]+=dir; const ov=at(o[0],o[1],o[2]); if(dens(ov)>=.5) continue; if(water&&(ov&255)>1) continue;
+          const lo=dir>0?q:o, u=(a+1)%3, w=(a+2)%3, f=[[-1,-1],[0,-1],[0,0],[-1,0]].map(([du,dw])=>{ const r=lo.slice(); r[u]+=du; r[w]+=dw; return vert(r[0],r[1],r[2]); });
+          if(dir<0) f.reverse(); idx.push(f[0],f[1],f[2],f[0],f[2],f[3]);
+        }
+      }
+      return {pos,col,idx,water};
+    }
+    // collision: exposed solid voxels, merged along X; height follows the occupancy
+    const box=[];
+    for(const c of list) for(let y=0;y<32;y++) for(let z=0;z<32;z++){ let run=null;
+      for(let x=0;x<=32;x++){ let top=0;
+        if(x<32){ const i=y*1024+z*32+x; if(c.mat[i]>1&&c.occ[i]>=64){ const X=c.x*32+x, Y=c.y*32+y, Z=c.z*32+z, solid=(a,b,d)=>{ const v=at(a,b,d); return (v&255)>1&&(v>>8)>=128; };
+          if(!(solid(X,Y+1,Z)&&solid(X,Y-1,Z)&&solid(X+1,Y,Z)&&solid(X-1,Y,Z)&&solid(X,Y,Z+1)&&solid(X,Y,Z-1))) top=solid(X,Y+1,Z)?4:Math.max(1,Math.round(c.occ[i]/255*4)); } }
+        if(run&&run.top===top){ run.n++; continue; }
+        if(run){ box.push((c.x*32+run.x+run.n/2)*4,(c.y*32+y)*4+run.top/2,(c.z*32+z+.5)*4,run.n*2,run.top/2,2); run=null; }
+        if(top) run={x,n:1,top};
+      } }
+    postMessage({t:'tr',m:[build(false),build(true)],box});
+  }
+
   function partColor(q){
     if(q.color3uint8) return (parseInt(q.color3uint8.txt)>>>0)&0xffffff;
     for(const k of ['color3','color']){ const c=q[k]; if(!c) continue; const sb=c.sub||{};
@@ -1954,6 +2005,7 @@ function rbxWorker(){
     const it=st.pop(), q=it.pr, nm=q.name?dec(q.name.txt):'';
     const inWS=!st.some(a=>NOWS.has(a.c));
     if(q.anchored&&q.anchored.txt.trim()==='false') postMessage({t:'un',id:it.id});
+    if(it.c==='Terrain'&&q.smoothgrid){ try{ terrain(q.smoothgrid,q.materialcolors); }catch(err){ console.error('terrain',err); } }
     if(it.c==='Lighting'){ let h=14; if(q.timeofday){ const m=q.timeofday.txt.trim().split(':'); h=(+m[0]||0)+(+m[1]||0)/60+(+m[2]||0)/3600; } else if(q.clocktime) h=num(q.clocktime,14);
       postMessage({t:'lt',h,lat:num(q.geographiclatitude,41.733)}); }
     if(tree&&(++nn<OPT.nodecap||/Script$|Gui|Frame|Label|Button|Box|Folder|Model|Workspace|UICorner|Value|Event|Function/.test(it.c))) nodes.push([it.id,it.p,it.c,nm,/Value$/.test(it.c)&&q.value?q.value.txt:null]);
@@ -2012,6 +2064,7 @@ function rbxWorker(){
     if(++nb>=4000) flush();
   }
   function tag(s){
+    if(pr&&(pr.k==='smoothgrid'||pr.k==='materialcolors')&&s.startsWith('![CDATA[')){ text(s.slice(8,-2)); return; }
     if(s[0]==='?'||s[0]==='!') return;
     if(s[0]==='/'){ if(pr){ if(--pd===0){ st[st.length-1].pr[pr.k]=pr; pr=null; } return; } if(s.slice(1).trim()==='Item') done(); return; }
     const sc=s.endsWith('/'); if(sc) s=s.slice(0,-1);
@@ -2246,6 +2299,7 @@ function rbxWorker(){
       else if(nm==='PROP'){
         const k=classes.get(rU32(data,0)); c.o=4; const pn=rStr(c), t=data[c.o++]; if(!k) continue;
         const key=pn.toLowerCase(); if(!NEED.has(key)) continue;
+        if(key==='smoothgrid'||key==='materialcolors'){ for(let i=0;i<k.insts.length;i++){ const len=rU32(c.b,c.o); c.o+=4; k.insts[i].pr[key]={raw:c.b.slice(c.o,c.o+len)}; c.o+=len; } continue; }
         let vals=null; try{ vals=decodeProp(t,c,k.insts.length,key); }catch(_){ vals=null; }
         if(vals) for(let i=0;i<vals.length;i++) k.insts[i].pr[key]=vals[i];
       }
@@ -2304,6 +2358,7 @@ function loadPlace(f, fromNet){
     const d=e.data;
     if(d.t==='tree') HAS_TREE=d.v;
     else if(d.t==='un') PH.un.add(d.id);
+    else if(d.t==='tr') addTerrain(d);
     else if(d.t==='lt'){ window.__lt={lat:d.lat}; try{ localStorage.removeItem('sunDir'); }catch(_){} setTime(d.h); }
     else if(d.t==='p'){ QUEUE.push({a:d.a,o:0}); }
     else if(d.t==='n'){ for(const r of d.a){ NODES[r[0]]={id:r[0],p:r[1],c:r[2],n:r[3],v:r[4],ch:[]}; if(r[2]==='Workspace') WS=r[0]; if(r[2]==='StarterGui') SG=r[0]; } for(const r of d.a){ const p=NODES[r[1]]; if(p) p.ch.push(NODES[r[0]]); } }
@@ -2444,6 +2499,7 @@ function physScan(){
     for(let i=0;i<asm.length;i++) for(const q of near(asm[i].x,asm[i].z,Math.max(asm[i].hw,asm[i].hd)+1)) if(free.has(q)&&touch(asm[i],q)){ free.delete(q); asm.push(q); }
     for(const p of asm) PH.done.add(p.id);
     if(asm.length>PH_MAX_ASM||PH.n+asm.length>PH_MAX_ALL){ window.__log('warn','[physics] assembly of '+asm.length+' parts is too big, left static'); continue; }
+    if(asm.some(p=>near(p.x,p.z,Math.max(p.hw,p.hd)+1).some(q=>q.cc&&!q.gone&&!(q.id!==undefined&&PH.un.has(q.id))&&touch(p,q)))) continue;
     PH.n+=asm.length;
     let m=0,cx=0,cy=0,cz=0; for(const p of asm){ const v=p.sx*p.sy*p.sz; m+=v; cx+=p.x*v; cy+=p.y*v; cz+=p.z*v; } cx/=m; cy/=m; cz/=m;
     const b=new CANNON.Body({mass:Math.max(1,m*.7)}); b.position.set(cx,cy,cz); b.sleepSpeedLimit=.5; b.sleepTimeLimit=.5;
@@ -2472,6 +2528,15 @@ function physLoop(now){
       const R=[e[0],e[4],e[8],e[1],e[5],e[9],e[2],e[6],e[10]];
       if(Math.hypot(x-p.x,y-p.y,z-p.z)<.01&&R.every((n,i)=>Math.abs(n-p.R[i])<.002)) continue;
       dyn(p); p.x=x; p.y=y; p.z=z; p.R=R; dsync(p); } }
+}
+
+const TERR=[];
+function addTerrain(d){
+  for(const t of d.m){ if(!t.idx.length) continue; const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(t.pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(t.col,3)); g.setIndex(t.idx); g.computeVertexNormals();
+    const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,transparent:t.water,opacity:t.water?.6:1,depthWrite:!t.water,side:t.water?THREE.DoubleSide:THREE.FrontSide}));
+    m.receiveShadow=true; m.castShadow=!t.water; scene.add(m); TERR.push(m); }
+  const b=d.box; for(let i=0;i<b.length;i+=6){ const p={x:b[i],y:b[i+1],z:b[i+2],hw:b[i+3],hh:b[i+4],hd:b[i+5],s:0,cc:1}; parts.push(p); gadd(p); }
 }
 
 function makeLua(){
