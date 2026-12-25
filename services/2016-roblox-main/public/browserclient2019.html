@@ -560,6 +560,8 @@ function setTime(t){
   clock = ((t%24)+24)%24;
   const a = (clock-6)/12*Math.PI, el = Math.sin(a);
   SUN.set(-Math.cos(a), el, .3).normalize();
+  let fix=null; try{ fix=JSON.parse(localStorage.getItem('sunDir')); }catch(_){}
+  if(Array.isArray(fix)) SUN.fromArray(fix).normalize();
   const day = cl((el+.12)/.4), w = cl(1-Math.abs(el)*3);
   skyU.uSun.value.copy(SUN); skyU.uDay.value = day;
   sunSpr.material.color.setRGB(1,1-.3*w,1-.55*w); sunSpr.material.opacity = cl((el+.03)*8);
@@ -571,6 +573,9 @@ function setTime(t){
   amb.groundColor.setRGB(.25+.45*day,.25+.45*day,.3+.4*day);
 }
 setTime(14);
+window.addEventListener('keydown',e=>{ if(e.code!=='F8') return; e.preventDefault();
+  try{ if(e.shiftKey) localStorage.removeItem('sunDir'); else { const d=cam.getWorldDirection(new THREE.Vector3()); d.y=Math.max(d.y,.15); d.normalize(); localStorage.setItem('sunDir',JSON.stringify(d.toArray())); } }catch(_){}
+  setTime(clock); });
 function occ(ox,oy,oz,dx,dy,dz,max){
   let best = max;
   for(const p of near(ox+dx*max/2,oz+dz*max/2,max/2+1)){
@@ -1019,6 +1024,20 @@ Color3.fromHex=function(h) h=tostring(h):gsub('#','') return c3((tonumber(h:sub(
 math.noise=math.noise or function() return 0 end
 -- clone, reparent, remotes and bindables
 function METH.Clone(o) return wrap(N.clone(o.__id)) end
+local function gtween(o,time,goal,cb)
+ local d=rawget(o,'_d') local id=rawget(o,'__id') or (d and d.gid)
+ if id then N.gs(id,'Tween','n',time) end
+ for k,v in pairs(goal) do if v~=nil then o[k]=v end end
+ delay(time,function() if id then N.gs(id,'Tween','n',0) end if cb then cb(Enum.TweenStatus.Completed) end end)
+ return true
+end
+for _,T in ipairs({METH,VIMETH}) do
+ T.TweenPosition=function(o,p,_,_,t,_,cb) return gtween(o,t or 1,{Position=p},cb) end
+ T.TweenSize=function(o,sz,_,_,t,_,cb) return gtween(o,t or 1,{Size=sz},cb) end
+ T.TweenSizeAndPosition=function(o,sz,p,_,_,t,_,cb) return gtween(o,t or 1,{Size=sz,Position=p},cb) end
+end
+function METH.BreakJoints(o) N.fall(o.__id) end
+METH.breakJoints=METH.BreakJoints
 function METH.ClearAllChildren(o) for _,c in ipairs(METH.GetChildren(o)) do METH.Destroy(c) end end
 local pn=M.__newindex
 M.__newindex=function(o,k,v)
@@ -1254,7 +1273,7 @@ for _,v in pairs(SVC) do events(v) end events(PLR) events(CHAR)
 for k in pairs(EV) do if rawget(PLR,k)==nil then PLR[k]=sigNew() end end
 -- methods on place objects
 local nothing=function() end
-local extra={Play=nothing,Stop=nothing,Pause=nothing,Resume=nothing,Emit=nothing,Clear=nothing,BreakJoints=nothing,MakeJoints=nothing}
+local extra={Play=nothing,Stop=nothing,Pause=nothing,Resume=nothing,Emit=nothing,Clear=nothing,MakeJoints=nothing}
 for k,f in pairs(extra) do METH[k]=f VIMETH[k]=VIMETH[k] or f end
 METH.Remove=METH.Destroy VIMETH.Remove=VIMETH.Destroy
 -- old lowercase spellings
@@ -1262,7 +1281,7 @@ for _,T2 in ipairs({METH,VIMETH}) do
  T2.clone=T2.Clone T2.destroy=T2.Destroy T2.remove=T2.Destroy T2.children=T2.GetChildren T2.getChildren=T2.GetChildren
  T2.findFirstChild=T2.FindFirstChild T2.isA=T2.IsA T2.breakJoints=T2.BreakJoints T2.makeJoints=T2.MakeJoints T2.moveTo=T2.MoveTo
 end
-local ALIAS={clone=1,destroy=1,remove=1,Remove=1,children=1,getChildren=1,findFirstChild=1,isA=1,breakJoints=1,makeJoints=1,moveTo=1}
+local ALIAS={BreakJoints=1,clone=1,destroy=1,remove=1,Remove=1,children=1,getChildren=1,findFirstChild=1,isA=1,breakJoints=1,makeJoints=1,moveTo=1}
 for k in pairs(extra) do ALIAS[k]=1 end
 local ai,an=M.__index,M.__newindex
 M.__index=function(o,k) if ALIAS[k] then return METH[k] end return ai(o,k) end
@@ -2213,6 +2232,11 @@ function makeLua(){
     tp:(x,y,z)=>{ Object.assign(P,{x:x,y:y,z:z,ox:x,oy:y,oz:z,vx:0,vy:0,vz:0}); },
     gr:i=>{ const p=NODES[i]&&NODES[i].part; return p&&p.R?p.R.slice():undefined; },
     rot:(i,...r)=>{ const p=NODES[i]&&NODES[i].part; if(!p) return; dyn(p); p.R=r; dsync(p); },
+    fall:i=>{ const list=[]; const walk=n=>{ if(n.part&&!n.part.gone&&!n.part.falling) list.push(n.part); n.ch.forEach(walk); }; if(!NODES[i]) return; walk(NODES[i]);
+      for(const p of list.slice(0,400)){ dyn(p); let floor=-200; for(const q of near(p.x,p.z,4)){ const top=q.y+q.hh; if(q!==p&&!list.includes(q)&&Math.abs(p.x-q.x)<q.hw&&Math.abs(p.z-q.z)<q.hd&&top<=p.y-p.hh+.1&&top>floor) floor=top; }
+        p.falling=true; let v=0, last=performance.now(); const vx=(Math.random()-.5)*6, vz=(Math.random()-.5)*6;
+        const step=now=>{ const dt=Math.min(.05,Math.max(0,(now-last)/1000)); last=now; if(p.gone){ p.falling=false; return; } v+=196.2*.5*dt; p.y-=v*dt; p.x+=vx*dt; p.z+=vz*dt;
+          const end=p.y-p.hh<=floor; if(end){ p.y=floor+p.hh; p.falling=false; } dsync(p); if(!end) requestAnimationFrame(step); }; requestAnimationFrame(step); } },
     clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
         const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0] : n.data||STORE[n.id];
         const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; m.ch=n.ch.map(c=>copy(c,id)); return m; };
@@ -2254,7 +2278,8 @@ function makeLua(){
     if(cl==='UIPadding'){ const m={PaddingLeft:'paddingLeft',PaddingRight:'paddingRight',PaddingTop:'paddingTop',PaddingBottom:'paddingBottom'}[k]; if(m&&p) p.style[m]=b+'px'; return; }
     if(cl==='UIListLayout'){ if(!p) return; p.classList.add('gl'); p.style.display='flex'; if(k==='Padding') p.style.gap=b+'px'; else if(k==='FillDirection') p.style.flexDirection=a==='Horizontal'?'row':'column'; else if(!p.style.flexDirection) p.style.flexDirection='column'; return; }
     if(cl==='UIStroke'){ if(!p) return; const q=p._k||(p._k={th:1,col:'#000'}); if(k==='Thickness') q.th=a; else if(k==='Color') q.col=rgb; p.style.boxShadow='inset 0 0 0 '+q.th+'px '+q.col; return; }
-    if(k==='Visible'||k==='Enabled'){ s.vis=!!a; st.display=s.vis?(cl==='ScreenGui'?'block':'flex'):'none'; }
+    if(k==='Tween'){ st.transition=a>0?'all '+a+'s ease':''; }
+    else if(k==='Visible'||k==='Enabled'){ s.vis=!!a; st.display=s.vis?(cl==='ScreenGui'?'block':'flex'):'none'; }
     else if(k==='BackgroundColor3'){ s.bg=[Math.round(a*255),Math.round(b*255),Math.round(c*255)]; bgu(); }
     else if(k==='BackgroundTransparency'){ s.bt=a; bgu(); }
     else if(e._bb&&(k==='Position'||k==='Size'||k==='AnchorPoint'||k==='Rotation')){ if(k==='Size'&&t==='u') e._bb.sz=[a,b,c,d]; }
