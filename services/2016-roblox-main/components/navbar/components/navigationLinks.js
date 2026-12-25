@@ -64,10 +64,10 @@ const NavigationLinks = props => {
     return <div className={`${s.col} col-10 col-lg-5`}>
       <div className={s.container}>
         <div className='row'>
-          <LinkEntry url='games'>Discover</LinkEntry>
+          <LinkEntry url='games'>Games</LinkEntry>
           <LinkEntry url='catalog'>Avatar Shop</LinkEntry>
           <LinkEntry url='develop'>Create</LinkEntry>
-          <LinkEntry url='download'>Download</LinkEntry>
+          <LinkEntry url='robux.aspx'>Robux</LinkEntry>
         </div>
       </div>
     </div>
