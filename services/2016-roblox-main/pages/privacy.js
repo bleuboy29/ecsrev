@@ -6,13 +6,14 @@ const ITEMS = [
   ['If you use the chat', ', your messages are saved with your chat name and IP hash.'],
   ['You do not need Discord', '. No linked Discord account is required to create a Syntax account.'],
 ];
-const COLORS = ['#8b1e2d', '#f5b73b', '#55c95a', '#3f7ff0'];
 
 export default function Privacy() {
   return <main className='pv'>
-    <div className='lights' aria-hidden='true'>
-      {Array.from({ length: 24 }, (_, i) => <i key={i} style={{ background: COLORS[i % 4], marginTop: i % 3 * 5 }} />)}
-    </div>
+    <header>
+      <img src='/img/roblox_logo.svg' alt='Syntax' />
+      <h1>Privacy Information</h1>
+      <div>Last Updated: December 25th, 2026</div>
+    </header>
     <div className='wrap'>
       <nav>
         <a className='active' href='#privacy'>Privacy Information<small>December 25th, 2026</small></a>
@@ -31,11 +32,12 @@ export default function Privacy() {
     </div>
     <style jsx>{`
       @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap');
-      .pv { min-height: 100vh; padding-bottom: 60px; color: #3b3d40; font-family: Montserrat, Arial, sans-serif; background-color: #f2f4f5;
-        background-image: radial-gradient(circle, #cfd5da 3px, transparent 4px), radial-gradient(circle, #d8dde1 2px, transparent 3px);
-        background-size: 230px 190px, 150px 170px; background-position: 20px 40px, 90px 100px; }
-      .lights { display: flex; justify-content: space-around; border-top: 3px solid #5b9fd0; overflow: hidden; height: 60px; }
-      .lights i { width: 18px; height: 30px; border-radius: 50%; border-top: 8px solid #3c86bd; }
+      .pv { min-height: 100vh; padding-bottom: 60px; color: #3b3d40; font-family: Montserrat, Arial, sans-serif; background: #f2f4f5; }
+      header { text-align: center; color: #fff; padding: 80px 16px 130px; background: #17181c url(/img/privacy-bg.png) center / cover;
+        clip-path: polygon(0 0, 100% 0, 100% 100%, 0 87%); }
+      header img { width: 220px; max-width: 70%; }
+      header h1 { font-size: clamp(34px, 5vw, 62px); font-weight: 700; margin: 45px 0 16px; color: #fff; }
+      header div { font-size: 24px; color: #d0d1d4; }
       .wrap { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 60px; padding: 30px 16px; }
       nav { width: 262px; background: #fff; }
       nav a { display: block; padding: 14px 22px; color: #55585c; font-size: 20px; font-weight: 500; border-left: 4px solid transparent; }
