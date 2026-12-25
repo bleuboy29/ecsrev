@@ -10,7 +10,7 @@ const ITEMS = [
 export default function Privacy() {
   return <main className='pv'>
     <header>
-      <img src='/img/roblox_logo.svg' alt='Syntax' />
+      <img src='/img/syntax-logo.png' alt='Syntax' />
       <h1>Privacy Information</h1>
       <div>Last Updated: December 25th, 2026</div>
     </header>
@@ -33,22 +33,22 @@ export default function Privacy() {
     <style jsx>{`
       @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap');
       .pv { min-height: 100vh; padding-bottom: 60px; color: #3b3d40; font-family: Montserrat, Arial, sans-serif; background: #f2f4f5; }
-      header { text-align: center; color: #fff; padding: 80px 16px 130px; background: #17181c url(/img/privacy-bg.png) center / cover;
+      header { text-align: center; color: #fff; padding: 45px 16px 80px; background: #17181c url(/img/privacy-bg.png) center / cover;
         clip-path: polygon(0 0, 100% 0, 100% 100%, 0 87%); }
-      header img { width: 220px; max-width: 70%; }
-      header h1 { font-size: clamp(34px, 5vw, 62px); font-weight: 700; margin: 45px 0 16px; color: #fff; }
-      header div { font-size: 24px; color: #d0d1d4; }
-      .wrap { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 60px; padding: 30px 16px; }
-      nav { width: 262px; background: #fff; }
-      nav a { display: block; padding: 14px 22px; color: #55585c; font-size: 20px; font-weight: 500; border-left: 4px solid transparent; }
-      nav a.active { border-left-color: #333; color: #222; }
-      nav small { display: block; font-size: 15px; font-weight: 400; }
-      .body { flex: 1 1 320px; max-width: 890px; font-size: 20px; line-height: 1.4; }
-      .intro { font-size: 23px; padding-bottom: 20px; border-bottom: 1px solid #d5d8db; margin: 0; }
+      header img { width: 240px; max-width: 70%; }
+      header h1 { font-size: clamp(28px, 3vw, 40px); font-weight: 700; margin: 24px 0 10px; color: #fff; }
+      header div { font-size: 16px; color: #d0d1d4; }
+      .wrap { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 40px; padding: 24px 16px; }
+      nav { width: 200px; background: #fff; }
+      nav a { display: block; padding: 10px 16px !important; color: #55585c; font-size: 15px; font-weight: 500; border-left: 4px solid transparent; }
+      nav a.active { box-shadow: inset 4px 0 #333; color: #222; }
+      nav small { display: block; font-size: 12px; font-weight: 400; }
+      .body { flex: 1 1 320px; max-width: 680px; font-size: 15px; line-height: 1.4; }
+      .intro { font-size: 17px; padding-bottom: 14px; border-bottom: 1px solid #d5d8db; margin: 0; }
       ol { list-style: none; margin: 0 0 30px; padding: 0; }
-      li { display: flex; gap: 40px; padding: 26px 0; border-bottom: 1px solid #d5d8db; }
+      li { display: flex; gap: 28px; padding: 18px 0; border-bottom: 1px solid #d5d8db; }
       li p { margin: 0; }
-      .num { font-size: 30px; color: #9a9da0; min-width: 40px; }
+      .num { font-size: 22px; color: #9a9da0; min-width: 32px; }
       .para { margin-bottom: 26px; line-height: 1.65; }
     `}</style>
   </main>;
