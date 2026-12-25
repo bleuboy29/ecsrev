@@ -626,7 +626,7 @@ function __tick(dt)
  for _,f in ipairs(HB) do local ok,e=pcall(f,dt) if not ok then E(e) end end
  if __lsync then __lsync(dt) end
 end
-local function signal(list) local s={} function s:Connect(f) list[#list+1]=f return {Disconnect=function() for i,g in ipairs(list) do if g==f then table.remove(list,i) break end end end} end s.connect=s.Connect return s end
+local function signal(list) local s={} function s:Connect(f) list[#list+1]=f local c={Connected=true} c.Disconnect=function() c.Connected=false for i,g in ipairs(list) do if g==f then table.remove(list,i) break end end end c.disconnect=c.Disconnect return c end s.connect=s.Connect return s end
 local I,M={},{}
 local function wrap(id) if not id or id==0 then return nil end local o=I[id] if not o then o=setmetatable({__id=id},M) I[id]=o end return o end
 local HUM=setmetatable({Health=100,MaxHealth=100,Name='Humanoid'},{__newindex=function(t,k,v) rawset(t,k,v) if k=='Health' or k=='MaxHealth' then N.hp(t.Health,t.MaxHealth) end if k=='Health' and v<=0 then N.kill() end end})
@@ -685,10 +685,11 @@ function string.split(s,sep) local r={} for p in (s..sep):gmatch('(.-)'..(sep:gs
 -- ===== EXT: richer Roblox API + Tools/Backpack =====
 local function sigNew()
  local l={} local s={}
- function s:Connect(f) local c={Connected=true,f=f} function c:Disconnect() c.Connected=false for i,g in ipairs(l) do if g==c then table.remove(l,i) break end end end l[#l+1]=c return c end
+ function s:Connect(f) local c={Connected=true,f=f} function c:Disconnect() c.Connected=false for i,g in ipairs(l) do if g==c then table.remove(l,i) break end end end c.disconnect=c.Disconnect l[#l+1]=c return c end
  s.connect=s.Connect
  function s:Once(f) local c c=s:Connect(function(...) c:Disconnect() f(...) end) return c end
  function s:Wait() local r s:Once(function(...) r=table.pack(...) end) while not r do wait(0.03) end return table.unpack(r,1,r.n) end
+ s.once=s.Once s.wait=s.Wait
  function s:Fire(...) local cp={table.unpack(l)} for _,c in ipairs(cp) do spawn(c.f,...) end end
  function s:Clear() for i=#l,1,-1 do l[i]=nil end end
  return s
@@ -1254,7 +1255,7 @@ local function store(name)
  mem[name]=mem[name] or {} local d=mem[name]
  return {GetAsync=function(_,k) return d[k] end,SetAsync=function(_,k,v) d[k]=v end,RemoveAsync=function(_,k) local v=d[k] d[k]=nil return v end,
   UpdateAsync=function(_,k,f) local v=f(d[k]) if v~=nil then d[k]=v end return d[k] end,IncrementAsync=function(_,k,n) d[k]=(d[k] or 0)+(n or 1) return d[k] end,
-  OnUpdate=function() return {Disconnect=nothing} end,
+  OnUpdate=function() return {Disconnect=nothing,disconnect=nothing,Connected=false} end,
   GetSortedAsync=function(_,asc,size) local a={} for k,v in pairs(d) do a[#a+1]={key=k,value=v} end table.sort(a,function(x,y) if asc then return x.value<y.value end return x.value>y.value end)
    while #a>(size or 50) do table.remove(a) end return {GetCurrentPage=function() return a end,IsFinished=true,AdvanceToNextPageAsync=nothing} end}
 end
