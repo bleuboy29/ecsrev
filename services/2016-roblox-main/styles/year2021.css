@@ -1,0 +1,32 @@
+/* ===== Site Year 2021. Включается классом body.year-2021 из pages/_app.js ===== */
+body.year-2021:not(.theme-syntax) {
+  --y21-nav: #f3f4f6; --y21-text: #1c1d21; --y21-line: #e1e3e7; --y21-muted: #6d7078;
+  --theme-accent: #26282d;
+  background: #f1f2f4 !important;
+}
+/* верхняя панель */
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar { background: var(--y21-nav) !important; border-bottom: 1px solid var(--y21-line); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar a,
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar p,
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar span { color: var(--y21-text) !important; }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar .nav-link:hover { border-radius: 999px; background: rgba(0,0,0,.06); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar input { border-radius: 999px; }
+/* боковая панель */
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) > div > div { background: var(--y21-nav) !important; border-right: 1px solid var(--y21-line); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) p { color: var(--y21-text); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a > div { border-radius: 999px; padding: 0 10px; }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a > div:hover { background: rgba(0,0,0,.06); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a[href='/internal/membership'] p { background: #26282d; border-radius: 999px; }
+/* карточки */
+body.year-2021:not(.theme-syntax) .card { border-radius: 12px; border: 1px solid var(--y21-line); }
+
+/* ===== Главная (home) в стиле 2021. На 2016 не влияет: всё под body.year-2021 ===== */
+body.year-2021:not(.theme-syntax) .home-ad { display: none !important; }
+body.year-2021:not(.theme-syntax) .home-main { flex: 0 0 100% !important; max-width: 100% !important; background: transparent !important; }
+body.year-2021:not(.theme-syntax) .home-header { gap: 28px; padding: 8px 0 22px; }
+body.year-2021:not(.theme-syntax) .home-header > div { box-shadow: none !important; border: 0 !important; background: #e4e5e9 !important; }
+body.year-2021:not(.theme-syntax) .home-header h3 { margin-left: 0 !important; font-weight: 700; font-size: clamp(28px, 5vw, 44px); }
+body.year-2021:not(.theme-syntax) .home-subheader { font-weight: 700 !important; font-size: 22px !important; color: var(--y21-text) !important; }
+body.year-2021:not(.theme-syntax) .home-seeall { background: none !important; border: 0 !important; box-shadow: none !important; color: var(--y21-text) !important; font-weight: 600; padding: 0 !important; }
+body.year-2021:not(.theme-syntax) .home-friendscard { background: transparent !important; box-shadow: none !important; padding: 0 !important; }
+body.year-2021:not(.theme-syntax) .home-friendscard a > div:first-child { box-shadow: none !important; border: 0 !important; background: #e4e5e9 !important; }
