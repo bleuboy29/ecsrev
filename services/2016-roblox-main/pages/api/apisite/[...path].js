@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { getTier, buyMembership } from '../../../lib/membership';
 import { handleAvatar } from '../../../lib/avatarApi';
 import { handleShop } from '../../../lib/shopApi';
+import { handleTransactions } from '../../../lib/transactionsApi';
 import { DEFAULT_RBXL_NAME, DEFAULT_RBXL_B64, RENDER_URI, VERIFY_URI, VERIFY_SECONDS } from '../../../lib/defaultPlace';
 
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
@@ -82,6 +83,7 @@ export default async function handler(req, res) {
     if (badges) return res.status(200).json([1].includes(Number(badges[1])) ? [{ id: 1, name: 'Administrator' }] : []);
     if (await handleAvatar(route, req, res, { pool, getSession })) return;
     if (await handleShop(route, req, res, { pool, getSession })) return;
+    if (await handleTransactions(route, req, res, { pool, getSession })) return;
 
     // оранжевая полоса сверху
     if (req.method === 'GET' && route === 'api/alerts/alert-info') {
