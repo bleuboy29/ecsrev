@@ -6,7 +6,7 @@ import Head from 'next/head';
 const DEVICES = [
   { name: 'iOS', icon: 'apple', url: '' },
   { name: 'Android', icon: 'android', url: '' },
-  { name: 'Windows', icon: 'windows', url: '/setup/version-syntax0ne16-RobloxApp.zip' },
+  { name: 'Windows', icon: 'windows', url: '' },
   { name: 'Mac', icon: 'apple', url: '' },
   { name: 'Linux', icon: 'linux', url: '' },
 ];
