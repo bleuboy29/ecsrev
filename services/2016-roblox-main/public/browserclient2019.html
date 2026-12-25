@@ -1019,6 +1019,7 @@ Color3.fromHex=function(h) h=tostring(h):gsub('#','') return c3((tonumber(h:sub(
 math.noise=math.noise or function() return 0 end
 -- clone, reparent, remotes and bindables
 function METH.Clone(o) return wrap(N.clone(o.__id)) end
+function METH.ClearAllChildren(o) for _,c in ipairs(METH.GetChildren(o)) do METH.Destroy(c) end end
 local pn=M.__newindex
 M.__newindex=function(o,k,v)
  local id=rawget(o,'__id')
@@ -2215,9 +2216,13 @@ function makeLua(){
     clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
         const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0] : n.data||STORE[n.id];
         const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; m.ch=n.ch.map(c=>copy(c,id)); return m; };
-      return NODES[i]?copy(NODES[i],0).id:0; },
+      if(!NODES[i]) return 0; const top=copy(NODES[i],0), list=[];
+      const gw=(a,b)=>{ const e=GEL.get(a.id), o=e&&e._o; if(o) list.push(Object.assign({},o.g,{id:b.id,p:b.p,bb:null,bg:o.d.bg,bt:o.d.bt,tx:o.d.tx,tc:o.d.tc,vis:String(o.d.vis),en:String(o.d.en)})); a.ch.forEach((c,k)=>gw(c,b.ch[k])); };
+      gw(NODES[i],top); if(list.length){ buildGui(list); const e=GEL.get(top.id); if(e) e.remove(); }
+      return top.id; },
     setpar:(i,par)=>{ const n=NODES[i]; if(!n) return; const old=NODES[n.p]; if(old){ const k=old.ch.indexOf(n); if(k>=0) old.ch.splice(k,1); }
       n.p=par||0; const np=NODES[par]; if(np) np.ch.push(n);
+      const ge=GEL.get(i); if(ge){ const host=par===SG?GUIROOT:GEL.get(par); if(host) host.appendChild(ge); else ge.remove(); }
       let inw=false; for(let x=np;x;x=NODES[x.p]) if(x.id===WS){ inw=true; break; }
       const walk=m=>{ const d=m.data||STORE[m.id];
         if(inw&&!m.part&&d){ m.data=d; m.part={x:d[0],y:d[1],z:d[2],sx:d[3],sy:d[4],sz:d[5],R:d.slice(6,15),col:d[15],shp:d[16],tr:d[17],cc:d[18]&1,gone:false}; dyn(m.part); dsync(m.part); }
@@ -2290,7 +2295,8 @@ function makeLua(){
       if(hit&&!touching.has(i)){ touching.add(i); fire(i); } else if(!hit) touching.delete(i); } }
     tick(dt);
   })();
-  return { stop:()=>{ watch.clear(); touching.clear(); stop(); for(const [k,e] of GEL) if(k>=2e9){ e.remove(); GEL.delete(k); } }, start:list=>{ const inStorage=id=>{ for(let x=NODES[id];x;x=NODES[x.p]) if(/^(ServerStorage|ReplicatedStorage|Lighting)$/.test(x.c)) return true; return false; };
+  return { stop:()=>{ watch.clear(); touching.clear(); stop(); for(const [k,e] of GEL) if(k>=2e9){ e.remove(); GEL.delete(k); } }, start:list=>{ for(const k in NODES){ const n=NODES[k]; if(n.c!=='ScreenGui'&&!/welcome/i.test(n.n)) continue; const path=[]; for(let x=n;x;x=NODES[x.p]) path.unshift(x.n); window.__log('output','[gui] '+n.c+' '+path.join('.')+(n.g?' drawn, visible='+n.g.d.vis+', enabled='+n.g.d.en:' not drawn')); }
+    const inStorage=id=>{ for(let x=NODES[id];x;x=NODES[x.p]) if(/^(ServerStorage|ReplicatedStorage|Lighting)$/.test(x.c)) return true; return false; };
     const shady=id=>{ const big=list.some(m=>{ if(m.c!=='ModuleScript'||m.s.length<1000000) return false; for(let x=NODES[m.id];x;x=NODES[x.p]) if(x.id===id) return true; return false; }); if(big) window.__log('warn','[security] blocked suspicious script '+NODES[id].n+' (hidden multi-megabyte module inside)'); return big; };
     const where=()=>{ try{ fengari.load('return __where')()(); }catch(e){ window.__log('error','trace: '+e.message); } }; setTimeout(where,5000); setTimeout(where,30000);
     try{ init(); }catch(e){ note('Tool init failed: '+e); } let n=0; const SKIP=/^(PlayerModule|PlayerScriptsLoader|ChatScript|BubbleChat|RbxCharacterSounds|Animate|Health|ChatMain|ControlScript|CameraScript)$/; for(const s of list) if(s.c!=='ModuleScript'&&!SKIP.test(s.n)&&!inStorage(s.id)&&!shady(s.id)&&n++<400){ window.__log('info','[run] start '+s.n); try{ run(s.id); }catch(e){ note('Script '+s.n+' failed to start: '+(e&&e.message||e)); } } try{ fengari.load('return __post')()(); }catch(e){ note('PlayerAdded: '+(e&&e.message||e)); } } };
