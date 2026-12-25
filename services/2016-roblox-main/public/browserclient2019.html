@@ -2,6 +2,78 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+(function(){
+  const L=[], MAX=3000; let win, body, head, q='', off={}, pend=false;
+  const COL={error:'#e0604c',warn:'#f5c542',info:'#6cb6ff',output:'#e6e6e6'};
+  const str=a=>{ try{ if(a instanceof Error) return a.stack||a.message; return typeof a==='object'?JSON.stringify(a):String(a); }catch(_){ return String(a); } };
+  function log(type,msg){
+    msg=String(msg); const last=L[L.length-1];
+    if(last&&last.m===msg&&last.k===type) last.n++; else { L.push({t:new Date().toTimeString().slice(0,8),k:type,m:msg,n:1}); if(L.length>MAX) L.shift(); }
+    if(win&&!pend){ pend=true; setTimeout(draw,200); }
+  }
+  window.__log=log;
+  for(const [fn,k] of [['log','output'],['info','info'],['warn','warn'],['error','error']]){ const o=console[fn].bind(console); console[fn]=(...a)=>{ o(...a); log(k,a.map(str).join(' ')); }; }
+  addEventListener('error',e=>{ const x=e.target; if(x&&x!==window) log('error','Failed to load '+(x.tagName||'')+' '+(x.src||x.href||'')); else log('error',(e.error&&e.error.stack)||e.message+' @ line '+e.lineno); },true);
+  addEventListener('unhandledrejection',e=>log('error','Promise: '+str(e.reason)));
+  const F=window.fetch;
+  if(F) window.fetch=function(u,...a){ const url=String((u&&u.url)||u); return F.call(window,u,...a).then(r=>{ if(!r.ok) log('error','HTTP '+r.status+' '+url); return r; },err=>{ log('error','Network: '+url+' '+err.message); throw err; }); };
+  const line=e=>e.t+' -- '+e.m;
+  const F2={output:1,info:1,warn:1,error:1};
+  const shown=()=>L.filter(e=>!off[e.k]&&(!q||e.m.toLowerCase().includes(q)));
+  let tab='Log', side='Client', nE, nW, mem, scale=1;
+  const TABS=[['Log',14,46],['Memory',60,100],['Network',125,100],['Scripts',193,78],['DataStores',258,85],['ServerStats',341,90],['ActionBindings',427,112],['ServerJobs',540,92],['MicroProfiler',615,102]];
+  function draw(){
+    pend=false; if(!win) return;
+    const end=body.scrollTop+body.clientHeight>=body.scrollHeight-20;
+    body.textContent='';
+    if(tab==='Log'&&side==='Client') for(const e of shown()) for(let i=0;i<Math.min(e.n,100);i++){ const d=document.createElement('div'); d.style.color={error:'#d25e51',warn:'#f5c542',info:'#6cb6ff',output:'#e6e6e6'}[e.k]; d.textContent=line(e); body.appendChild(d); }
+    const count=k=>L.filter(e=>e.k===k).reduce((s,e)=>s+e.n,0);
+    nE.textContent=count('error'); nW.textContent=count('warn');
+    mem.textContent=performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576)+' MB':'n/a';
+    if(end) body.scrollTop=body.scrollHeight;
+  }
+  function toggle(){
+    if(win){ win.remove(); win=null; return; }
+    const el=(p,x,y,w,h,css,txt)=>{ const d=document.createElement('div'); d.style.cssText='position:absolute;box-sizing:border-box;white-space:nowrap;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;line-height:'+h+'px;'+(css||''); if(txt!==undefined) d.textContent=txt; p.appendChild(d); return d; };
+    scale=Math.min(1,innerWidth/730,innerHeight/702);
+    win=el(document.body,Math.max(0,(innerWidth-730*scale)/2),Math.max(0,(innerHeight-702*scale)/2),730,702,'position:fixed;z-index:99999;transform-origin:0 0;transform:scale('+scale+');pointer-events:auto;color:#fff;font-family:"Source Sans 3","Source Sans Pro",Arial,sans-serif;font-size:11px;font-weight:400');
+    el(win,3,4,724,695,'background:rgba(30,36,38,.55)');
+    el(win,14,15,699,27,'background:#202425');
+    el(win,14,43,699,29,'background:#4f545e');
+    el(win,14,72,699,614,'background:rgba(62,72,78,.95)');
+    el(win,17,15,120,24,'','Developer Console');
+    el(win,229,20,13,13,'background:#d9534f;border-radius:50%;line-height:12px;text-align:center;font-weight:700','✕');
+    nE=el(win,245,15,18,24);
+    el(win,265,17,16,20,'color:#f5c542;font-size:15px','▲'); el(win,265,20,13,17,'color:#202425;text-align:center;font-weight:700','!');
+    nW=el(win,281,15,12,24);
+    el(win,294,15,112,24,'color:#f5d04c','Client Memory Usage:'); mem=el(win,394,15,42,24);
+    el(win,434,15,52,24,'color:#f5d04c','Avg. Ping:'); const ping=el(win,484,15,44,24,'','n/a');
+    const t0=performance.now(); fetch(location.href,{method:'HEAD',cache:'no-store'}).then(()=>ping.textContent=Math.round(performance.now()-t0)+' ms',()=>{});
+    el(win,679,25,11,2,'background:#fff;cursor:pointer'); const mn=el(win,675,16,18,22,'cursor:pointer');
+    const x=el(win,696,15,18,24,'font-size:22px;cursor:pointer;text-align:center','✕'); x.onclick=toggle; mn.onclick=toggle;
+    const tabEls=[], under=el(win,16,68,44,3,'background:#129cea');
+    for(const [name,tx,tw] of TABS){ const t=el(win,tx,43,tw,28,'text-align:center;font-weight:700;font-size:11.5px;cursor:pointer',name); tabEls.push(t); t.onclick=()=>{ tab=name; paint(); }; }
+    const paint=()=>{ TABS.forEach(([n,tx,tw],i)=>{ tabEls[i].style.color=n===tab?'#fff':'#b4b7bd'; if(n===tab){ under.style.left=(tx+2)+'px'; under.style.width=(tw-2)+'px'; } }); cl.style.background=side==='Client'?'#32b5ff':'#515360'; sv.style.background=side==='Server'?'#32b5ff':'#515360'; draw(); };
+    for(const [k,name,cx] of [['output','Output',17],['info','Information',68],['warn','Warning',139],['error','Error',197]]){
+      const c=el(win,cx,81,11,12,'background:#30b4fe;border-radius:2px;text-align:center;line-height:11px;font-weight:700;cursor:pointer',off[k]?'':'✓'), lb=el(win,cx+15,76,name.length*6,22,'cursor:pointer',name);
+      c.onclick=lb.onclick=()=>{ off[k]=!off[k]; c.textContent=off[k]?'':'✓'; draw(); }; }
+    const cl=el(win,427,76,71,22,'text-align:center;cursor:pointer','Client'), sv=el(win,499,76,70,22,'text-align:center;cursor:pointer;border:1px solid #6a6d78;line-height:20px','Server');
+    cl.onclick=()=>{ side='Client'; paint(); }; sv.onclick=()=>{ side='Server'; paint(); };
+    el(win,571,76,143,22,'background:#4f5460;border:1px solid #c8cacf');
+    el(win,579,81,9,9,'border:2px solid #fff;border-radius:50%'); el(win,586,90,5,2,'background:#fff;transform:rotate(45deg)');
+    const s=document.createElement('input'); s.style.cssText='position:absolute;left:597px;top:77px;width:114px;height:20px;background:transparent;border:0;outline:0;color:#fff;font:11px Arial,sans-serif;padding:0'; s.placeholder='Search'; s.value=q; s.oninput=()=>{ q=s.value.toLowerCase(); draw(); }; win.appendChild(s);
+    body=el(win,14,104,699,582,'overflow:auto;padding:0 14px;font:9.6px/12px "Roboto Mono",Consolas,monospace;white-space:pre-wrap;user-select:text;-webkit-user-select:text;scrollbar-width:thin');
+    el(win,715,686,13,13,'background:#000');
+    for(const ev of ['keydown','keyup','wheel','pointerdown','mousedown','touchstart','contextmenu']) win.addEventListener(ev,e=>e.stopPropagation());
+    paint(); body.scrollTop=body.scrollHeight;
+  }
+  window.__console=toggle;
+  addEventListener('keydown',e=>{ if(e.code==='F9'){ e.preventDefault(); toggle(); } });
+})();
+</script>
+
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Roblox 2021 Baseplate</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&family=Source+Sans+3:wght@400;700&display=swap" rel="stylesheet">
@@ -529,11 +601,11 @@ local csig={}
 local GP={Text=1,Visible=1,TextColor3=1,BackgroundColor3=1,BackgroundTransparency=1}
 local function pr(...) local t={} for i=1,select('#',...) do t[i]=tostring((select(i,...))) end N.pr(table.concat(t,' ')) end
 print=pr warn=pr
-local ne=0 local function E(e) ne=ne+1 if ne<=15 then N.pr('Script error: '..tostring(e)) elseif ne==16 then N.pr('(further script errors hidden)') end end
+local function E(e) N.pr('Script error: '..tostring(e)) end
 local function run(co,...)
  pcall(debug.sethook,co,function() error('script stopped: ran too long without waiting',0) end,'',5000000)
  local ok,e=coroutine.resume(co,...)
- if not ok then E(e) elseif coroutine.status(co)=='suspended' then T[#T+1]={co=co,t=now+(tonumber(e) or 0.03)} end
+ if not ok then E(debug.traceback(co,tostring(e))) elseif coroutine.status(co)=='suspended' then T[#T+1]={co=co,t=now+(tonumber(e) or 0.03)} end
 end
 function spawn(f,...) local co=coroutine.create(f) run(co,...) end
 function delay(s,f) spawn(function() wait(s) f() end) end
@@ -1115,6 +1187,14 @@ for _,T2 in ipairs({METH,VIMETH}) do
  function T2.IsAncestorOf(o,d) local p=d.Parent while p do if p==o then return true end p=p.Parent end return false end
  function T2.GetFullName(o) local s=o.Name local p=o.Parent while p and p.Name do s=p.Name..'.'..s p=p.Parent end return s end
 end
+-- report every call to something the client does not implement
+local seen={}
+local function stub(path) return setmetatable({},{
+ __index=function(t,k) if type(k)~='string' then return nil end local p=path..'.'..k
+  if k=='Connect' or k=='connect' or k=='Once' then return function() N.pr('Script error: event not supported: '..path) return stub(p) end end
+  if k=='Wait' then return function() wait(0.03) return 0 end end return stub(p) end,
+ __call=function() if not seen[path] then seen[path]=true N.pr('Script error: not supported: '..path) end return stub(path..'()') end}) end
+dummy=function() return stub('?') end
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
@@ -1449,7 +1529,7 @@ const STORE = {}; let CN = 0;
 const NODES = {}, QUEUE = []; let WS = 0, HAS_TREE = false, WORKER = null, LUA = null;
 const ui = document.createElement('div'); ui.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99;background:#000a;color:#fff;font:13px sans-serif;padding:4px 8px;border-radius:4px;display:none;pointer-events:none';
 document.body.appendChild(ui);
-const note = t => { ui.textContent=t; ui.style.display=t?'block':'none'; };
+const note = t => { if(t) window.__log('warn',t); ui.textContent=t; ui.style.display=t?'block':'none'; };
 const MQ=[], MESHL=[], MESHC=new Map(), TEXC=new Map(); let MACT=0, MGEN=0;
 const ASSET_URL=QS.get('assets')||'/api/asset?id=';
 function parseMeshRaw(buf){
@@ -1915,10 +1995,10 @@ function loadPlace(f, fromNet){
     else if(d.t==='u') for(const g of d.a) w.guis.push(g);
     else if(d.t==='m'){ for(const r of d.a) MQ.push(r); meshKick(); }
     else if(d.t==='g') LST=Math.min(.9,d.v*.9);
-    else if(d.t==='e'){ LOADING=false; w.dead=true; w.terminate(); showDisconnected(); }
+    else if(d.t==='e'){ window.__log('error','Place: '+d.m); LOADING=false; w.dead=true; w.terminate(); showDisconnected(); }
     else if(d.t==='d'){ w.done=true; w.scripts=d.s; }
   };
-  w.onerror=e=>{ LOADING=false; w.dead=true; showDisconnected(); };
+  w.onerror=e=>{ window.__log('error','Loader: '+e.message); LOADING=false; w.dead=true; showDisconnected(); };
   w.postMessage(f); requestAnimationFrame(()=>pump(w));
 }
 addEventListener('keydown',e=>{ if(false && e.altKey && e.code==='KeyM'){ e.preventDefault(); if(!window.__DISC) pickPlace(); } });
@@ -2022,7 +2102,7 @@ function dsync(p){
 function makeLua(){
   const watch=new Set(), touching=new Set(); let MKN=0;
   const N={
-    pr:t=>say('Output',String(t)),
+    pr:t=>{ const m=String(t); window.__log(/^Script error/.test(m)?'error':'output',m); say('Output',m); },
     cls:i=>NODES[i]?NODES[i].c:'', nm:i=>NODES[i]?NODES[i].n:'', setnm:(i,v)=>{ NODES[i].n=v; },
     par:i=>NODES[i].p||0, kids:i=>NODES[i].ch.map(c=>c.id), ws:()=>WS, kill:()=>die(), hp:(h,m)=>{ HP.m = +m>0 ? +m : 100; HP.h = Math.max(0, +h||0); },
     sg:()=>SG, ls:s=>lsUpdate(s),
@@ -2828,6 +2908,7 @@ ci.addEventListener('blur', () => { chat.classList.remove('act'); poke(); });
 ci.addEventListener('focus', () => { chat.classList.add('act'); poke(); });
 ci.addEventListener('focus', () => { for(const k in keys) keys[k] = false; });
 function chatCmd(t){
+  if(t.toLowerCase()==='/console'){ window.__console(); return true; }
   if(t==='/?' || t==='/help'){ say(null, 'Chat commands: /hp <0-100> - set your health (try /hp 50 to see the health bar change colour).'); return true; }
   const m = /^\/hp\s+(-?\d+(?:\.\d+)?)$/i.exec(t);
   if(m){ HP.h = Math.max(0, Math.min(HP.m, +m[1])); if(HP.h<=0) die(); return true; }
