@@ -1269,6 +1269,19 @@ M.__newindex=function(o,k,v)
  an(o,k,v)
  if k=='Parent' and v and rawget(v,'__id') then rs(v,'ChildAdded'):Fire(o) end
 end
+-- button events on GUI from the place file
+for _,n in ipairs({'MouseButton1Up','MouseButton1Down','MouseButton1Click','MouseButton2Click','Activated','MouseEnter','MouseLeave','FocusLost','Focused'}) do SIGS[n]=1 end
+local click0=__click
+function __click(id) click0(id) local o=wrap(id) for _,n in ipairs({'MouseButton1Down','MouseButton1Up','MouseButton1Click','Activated'}) do rs(o,n):Fire() end end
+-- service events
+SVC.PointsService.PointsAwarded=sigNew()
+SVC.MarketplaceService.PromptProductPurchaseFinished=sigNew()
+SVC.MarketplaceService.ProcessReceipt=nil
+-- old player spellings
+PLR.userId=PLR.UserId PLR.accountAge=PLR.AccountAge PLR.character=PLR.Character
+PLR.isFriendsWith=function() return false end PLR.IsFriendsWith=PLR.isFriendsWith
+PLR.IsInGroup=function() return false end PLR.isInGroup=PLR.IsInGroup
+PLR.GetRankInGroup=function() return 0 end PLR.getRankInGroup=PLR.GetRankInGroup
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
