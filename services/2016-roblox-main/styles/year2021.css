@@ -9,16 +9,16 @@ body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar { background: 
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar a,
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar p,
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar span { color: var(--y21-text) !important; }
-body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar .nav-link:hover { border-radius: 999px; background: rgba(0,0,0,.06); }
-body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar input { border-radius: 999px; }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar .nav-link:hover { border-radius: 3px; background: rgba(0,0,0,.06); }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar input { border-radius: 3px; }
 /* боковая панель */
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) > div > div { background: var(--y21-nav) !important; border-right: 1px solid var(--y21-line); }
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) p { color: var(--y21-text); }
-body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a > div { border-radius: 999px; padding: 0 10px; }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a > div { border-radius: 3px; padding: 0 10px; }
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a > div:hover { background: rgba(0,0,0,.06); }
-body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a[href='/internal/membership'] p { background: #26282d; border-radius: 999px; }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a[href='/internal/membership'] p { background: #26282d; border-radius: 3px; }
 /* карточки */
-body.year-2021:not(.theme-syntax) .card { border-radius: 12px; border: 1px solid var(--y21-line); }
+body.year-2021:not(.theme-syntax) .card { border-radius: 3px; border: 1px solid var(--y21-line); }
 
 /* ===== Главная (home) в стиле 2021. На 2016 не влияет: всё под body.year-2021 ===== */
 body.year-2021:not(.theme-syntax) .home-ad { display: none !important; }
