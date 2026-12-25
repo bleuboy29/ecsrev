@@ -587,7 +587,9 @@ function occ(ox,oy,oz,dx,dy,dz,max){
 const parts = [];
 const SP = {x:0,y:.5,z:0};
 const LUA_PRELUDE = String.raw`
-local N=js.global.__RBX
+local N0=js.global.__RBX
+-- fengari turns the first argument of a JS call into 'this', so pass the object first
+local N=setmetatable({},{__index=function(t,k) local f=function(...) return N0[k](N0,...) end rawset(t,k,f) return f end})
 local V={} V.__index=function(t,k) if k=='Magnitude' then return math.sqrt(t.X^2+t.Y^2+t.Z^2) end end
 local function v3(x,y,z) return setmetatable({X=x,Y=y,Z=z},V) end
 V.__add=function(a,b) return v3(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
@@ -2112,7 +2114,7 @@ function dsync(p){
 function makeLua(){
   const watch=new Set(), touching=new Set(); let MKN=0;
   const N={
-    pr:t=>{ const m=String(t); window.__log(/^Script error/.test(m)?'error':'output',m); say('Output',m); },
+    pr:t=>{ const m=String(t); window.__log(/^Script error/.test(m)?'error':'output',m); },
     cls:i=>NODES[i]?NODES[i].c:'', nm:i=>NODES[i]?NODES[i].n:'', setnm:(i,v)=>{ NODES[i].n=v; },
     par:i=>NODES[i].p||0, kids:i=>NODES[i].ch.map(c=>c.id), ws:()=>WS, kill:()=>die(), hp:(h,m)=>{ HP.m = +m>0 ? +m : 100; HP.h = Math.max(0, +h||0); },
     sg:()=>SG, ls:s=>lsUpdate(s),
