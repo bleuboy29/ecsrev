@@ -2,9 +2,9 @@
 // Avatar API for the Character page: colours, worn items, avatar/headshot images.
 // Used from pages/api/apisite/[...path].js:  if (await handleAvatar(route, req, res, { pool, getSession })) return;
 
-const TYPE_ID = { Hat: 8, Shirt: 11, Pants: 12, Face: 18, Gear: 19, Package: 32 };
-const WEARABLE = ['Hat', 'Shirt', 'Pants', 'Face', 'Package'];   // Gear is only used inside games, never drawn on the avatar
-const MAX_PER_TYPE = { Hat: 3, Shirt: 1, Pants: 1, Face: 1, Package: 1 };
+const TYPE_ID = { TShirt: 2, Hat: 8, Shirt: 11, Pants: 12, Face: 18, Gear: 19, Package: 32 };
+const WEARABLE = ['Hat', 'TShirt', 'Shirt', 'Pants', 'Face', 'Package'];   // Gear is only used inside games, never drawn on the avatar
+const MAX_PER_TYPE = { TShirt: 1, Hat: 3, Shirt: 1, Pants: 1, Face: 1, Package: 1 };
 const COLOR_KEYS = ['headColorId', 'torsoColorId', 'rightArmColorId', 'leftArmColorId', 'rightLegColorId', 'leftLegColorId'];
 
 const PALETTE_RAW = [
