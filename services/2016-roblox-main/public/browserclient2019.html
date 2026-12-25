@@ -2009,7 +2009,7 @@ function rbxWorker(){
       }
       return box;
     }
-    for(const c of list){
+    let k=0; for(const c of list){ if(++k%10===0) console.log('[terrain] '+k+'/'+list.length);
       load(c); const m=[build(c,false),build(c,true)].filter(Boolean), box=boxes(c);
       if(m.length||box.length) postMessage({t:'tr',m,box},m.flatMap(t=>[t.pos.buffer,t.nor.buffer,t.col.buffer,t.idx.buffer]));
     }
@@ -2028,11 +2028,14 @@ function rbxWorker(){
   const SFK=['rightsurface','backsurface','leftsurface','frontsurface'];
   const surf=q=>{ const t=q.topsurface?parseInt(q.topsurface.txt):0, b=q.bottomsurface?parseInt(q.bottomsurface.txt):0; let r=(t===3?4:0)|(b===3?8:0)|(b===4?16:0);
     for(let f=0;f<4;f++){ const v=q[SFK[f]]?parseInt(q[SFK[f]].txt):0; if(v===3) r|=64<<(2*f); else if(v===4) r|=64<<(2*f+1); } return r; };
+  const TQ=[];
+  function lateTerrain(){ flush(); console.log('[load] parts and scripts read: '+nid+', terrain: '+TQ.length);
+    for(const t of TQ){ try{ terrain(t[0],t[1]); }catch(err){ console.error('terrain',err); } } TQ.length=0; console.log('[load] sending finish'); }
   function done(){
     const it=st.pop(), q=it.pr, nm=q.name?dec(q.name.txt):'';
     const inWS=!st.some(a=>NOWS.has(a.c));
     if(q.anchored&&q.anchored.txt.trim()==='false') postMessage({t:'un',id:it.id});
-    if(it.c==='Terrain'&&q.smoothgrid){ try{ terrain(q.smoothgrid,q.materialcolors); }catch(err){ console.error('terrain',err); } }
+    if(it.c==='Terrain'&&q.smoothgrid){ TQ.push([q.smoothgrid,q.materialcolors]); }
     if(it.c==='Lighting'){ let h=14; if(q.timeofday){ const m=q.timeofday.txt.trim().split(':'); h=(+m[0]||0)+(+m[1]||0)/60+(+m[2]||0)/3600; } else if(q.clocktime) h=num(q.clocktime,14);
       postMessage({t:'lt',h,lat:num(q.geographiclatitude,41.733)}); }
     if(tree&&(++nn<OPT.nodecap||/Script$|Gui|Frame|Label|Button|Box|Folder|Model|Workspace|UICorner|Value|Event|Function/.test(it.c))) nodes.push([it.id,it.p,it.c,nm,/Value$/.test(it.c)&&q.value?q.value.txt:null]);
@@ -2336,6 +2339,7 @@ function rbxWorker(){
       }
       else if(nm.slice(0,3)==='END') break;
     }
+    console.log('[load] file unpacked, objects: '+total);
     postMessage({t:'tree',v:tree});
     let seen=0;
     for(const r of roots){
@@ -2346,7 +2350,7 @@ function rbxWorker(){
         else { fr.pop(); done(); }
       }
     }
-    flush(); postMessage({t:'d',s:scripts});
+    lateTerrain(); postMessage({t:'d',s:scripts});
   }
   onmessage=async e=>{
     const f=e.data; let tail='', first=true;
@@ -2357,7 +2361,7 @@ function rbxWorker(){
     await read(f,t=>{ if(first){ first=false; if(!/<roblox[\s>]/.test(t.slice(0,2000))) throw postMessage({t:'e',m:'Not a Roblox place file (.rbxl / .rbxlx).'}); } const x=tail+t; if(/class="(?:Local|Module)?Script"/.test(x)){ tree=true; return true; } tail=x.slice(-40); });
     postMessage({t:'tree',v:tree});
     await read(f,(t,p)=>{ feed(t); flush(); postMessage({t:'g',v:p}); });
-    flush(); postMessage({t:'d',s:scripts});
+    lateTerrain(); postMessage({t:'d',s:scripts});
   };
 }
 
