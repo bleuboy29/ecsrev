@@ -973,6 +973,148 @@ function METH.PivotTo(o,c) local p=c.Position or c N.move(o.__id,p.X,p.Y,p.Z) en
 METH.SetPrimaryPartCFrame=METH.PivotTo
 local mm=M.__index
 M.__index=function(o,k) if k=='MoveTo' or k=='PivotTo' or k=='SetPrimaryPartCFrame' then return METH[k] end return mm(o,k) end
+-- ===== CORE: Vector3, CFrame, character, utilities =====
+local v3=Vector3.new
+local VM2={}
+function VM2.Min(a,b) return v3(math.min(a.X,b.X),math.min(a.Y,b.Y),math.min(a.Z,b.Z)) end
+function VM2.Max(a,b) return v3(math.max(a.X,b.X),math.max(a.Y,b.Y),math.max(a.Z,b.Z)) end
+function VM2.Abs(a) return v3(math.abs(a.X),math.abs(a.Y),math.abs(a.Z)) end
+function VM2.Floor(a) return v3(math.floor(a.X),math.floor(a.Y),math.floor(a.Z)) end
+function VM2.Ceil(a) return v3(math.ceil(a.X),math.ceil(a.Y),math.ceil(a.Z)) end
+function VM2.Sign(a) local function s(n) return n>0 and 1 or n<0 and -1 or 0 end return v3(s(a.X),s(a.Y),s(a.Z)) end
+function VM2.Angle(a,b) return math.acos(math.max(-1,math.min(1,a.Unit:Dot(b.Unit)))) end
+local vix=V.__index
+V.__index=function(t,k) return VM2[k] or vix(t,k) end
+
+local function mk(x,y,z,a,b,c,d,e,f,g,h,i)
+ local p=v3(x,y,z)
+ return setmetatable({m={a,b,c,d,e,f,g,h,i},Position=p,p=p,X=x,Y=y,Z=z,RightVector=v3(a,d,g),UpVector=v3(b,e,h),LookVector=v3(-c,-f,-i),XVector=v3(a,d,g),YVector=v3(b,e,h),ZVector=v3(c,f,i)},CF)
+end
+local function at(p,m) return mk(p.X,p.Y,p.Z,table.unpack(m,1,9)) end
+local ID={1,0,0,0,1,0,0,0,1}
+local function mm(a,b) local r={} for i=0,2 do for j=1,3 do r[i*3+j]=a[i*3+1]*b[j]+a[i*3+2]*b[3+j]+a[i*3+3]*b[6+j] end end return r end
+local function mv(m,v) return v3(m[1]*v.X+m[2]*v.Y+m[3]*v.Z,m[4]*v.X+m[5]*v.Y+m[6]*v.Z,m[7]*v.X+m[8]*v.Y+m[9]*v.Z) end
+local function tr(m) return {m[1],m[4],m[7],m[2],m[5],m[8],m[3],m[6],m[9]} end
+local function rx(t) local c,s=math.cos(t),math.sin(t) return {1,0,0,0,c,-s,0,s,c} end
+local function ry(t) local c,s=math.cos(t),math.sin(t) return {c,0,s,0,1,0,-s,0,c} end
+local function rz(t) local c,s=math.cos(t),math.sin(t) return {c,-s,0,s,c,0,0,0,1} end
+local function look(p,dir)
+ if dir.Magnitude<1e-6 then return at(p,ID) end
+ local back=-dir.Unit local right=v3(0,1,0):Cross(back)
+ if right.Magnitude<1e-6 then right=v3(1,0,0) end
+ right=right.Unit local up=back:Cross(right)
+ return mk(p.X,p.Y,p.Z,right.X,up.X,back.X,right.Y,up.Y,back.Y,right.Z,up.Z,back.Z)
+end
+cf=function(p,l) if l then return look(p,l) end return at(p,ID) end
+
+local function quat(m)
+ local t=m[1]+m[5]+m[9]
+ if t>0 then local s=math.sqrt(t+1)*2 return (m[8]-m[6])/s,(m[3]-m[7])/s,(m[4]-m[2])/s,s/4
+ elseif m[1]>m[5] and m[1]>m[9] then local s=math.sqrt(1+m[1]-m[5]-m[9])*2 return s/4,(m[2]+m[4])/s,(m[3]+m[7])/s,(m[8]-m[6])/s
+ elseif m[5]>m[9] then local s=math.sqrt(1+m[5]-m[1]-m[9])*2 return (m[2]+m[4])/s,s/4,(m[6]+m[8])/s,(m[3]-m[7])/s end
+ local s=math.sqrt(1+m[9]-m[1]-m[5])*2 return (m[3]+m[7])/s,(m[6]+m[8])/s,s/4,(m[4]-m[2])/s
+end
+local function fq(x,y,z,w)
+ local n=math.sqrt(x*x+y*y+z*z+w*w) x,y,z,w=x/n,y/n,z/n,w/n
+ return {1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)}
+end
+
+local C={}
+function C.Inverse(a) local r=tr(a.m) return at(-mv(r,a.Position),r) end
+function C.ToWorldSpace(a,b) return a*b end
+function C.ToObjectSpace(a,b) return C.Inverse(a)*b end
+function C.PointToWorldSpace(a,v) return a.Position+mv(a.m,v) end
+function C.PointToObjectSpace(a,v) return mv(tr(a.m),v-a.Position) end
+function C.VectorToWorldSpace(a,v) return mv(a.m,v) end
+function C.VectorToObjectSpace(a,v) return mv(tr(a.m),v) end
+function C.GetComponents(a) return a.X,a.Y,a.Z,table.unpack(a.m,1,9) end
+C.components=C.GetComponents
+function C.ToEulerAnglesXYZ(a) local m=a.m return math.atan(-m[6],m[9]),math.asin(math.max(-1,math.min(1,m[3]))),math.atan(-m[2],m[1]) end
+function C.ToEulerAnglesYXZ(a) local m=a.m return math.asin(math.max(-1,math.min(1,-m[6]))),math.atan(m[3],m[9]),math.atan(m[4],m[5]) end
+C.ToOrientation=C.ToEulerAnglesYXZ
+function C.ToAxisAngle(a) local x,y,z,w=quat(a.m) local s=math.sqrt(math.max(0,1-w*w)) if s<1e-6 then return v3(1,0,0),0 end return v3(x/s,y/s,z/s),2*math.acos(math.max(-1,math.min(1,w))) end
+function C.Lerp(a,b,t) local x,y,z,w=quat(a.m) local i,j,k,l=quat(b.m) if x*i+y*j+z*k+w*l<0 then i,j,k,l=-i,-j,-k,-l end
+ return at(a.Position:Lerp(b.Position,t),fq(x+(i-x)*t,y+(j-y)*t,z+(k-z)*t,w+(l-w)*t)) end
+function C.Orthonormalize(a) return at(a.Position,fq(quat(a.m))) end
+function C.FuzzyEq(a,b,e) e=e or 1e-5 if (a.Position-b.Position).Magnitude>e then return false end for i=1,9 do if math.abs(a.m[i]-b.m[i])>e then return false end end return true end
+CF.__index=function(t,k) if k=='Rotation' then return at(v3(0,0,0),t.m) end return C[k] end
+CF.__mul=function(a,b) if getmetatable(b)==V then return a.Position+mv(a.m,b) end return at(a.Position+mv(a.m,b.Position),mm(a.m,b.m)) end
+CF.__add=function(a,v) return at(a.Position+v,a.m) end
+CF.__sub=function(a,v) return at(a.Position-v,a.m) end
+
+CFrame={identity=at(v3(0,0,0),ID)}
+function CFrame.new(x,y,z,a,b,c,d,e,f,g,h,i)
+ if type(x)=='table' then if y then return look(x,y-x) end return at(x,ID) end
+ if d and not e then return at(v3(x,y,z),fq(a,b,c,d)) end
+ if a then return mk(x,y,z,a,b,c,d,e,f,g,h,i) end
+ return at(v3(x or 0,y or 0,z or 0),ID)
+end
+function CFrame.Angles(x,y,z) return at(v3(0,0,0),mm(mm(rx(x or 0),ry(y or 0)),rz(z or 0))) end
+CFrame.fromEulerAnglesXYZ=CFrame.Angles
+function CFrame.fromEulerAnglesYXZ(x,y,z) return at(v3(0,0,0),mm(mm(ry(y or 0),rx(x or 0)),rz(z or 0))) end
+CFrame.fromOrientation=CFrame.fromEulerAnglesYXZ
+function CFrame.fromAxisAngle(v,t) local u=v.Unit local s=math.sin(t/2) return at(v3(0,0,0),fq(u.X*s,u.Y*s,u.Z*s,math.cos(t/2))) end
+function CFrame.fromMatrix(p,r,u,b) b=b or r:Cross(u).Unit return mk(p.X,p.Y,p.Z,r.X,u.X,b.X,r.Y,u.Y,b.Y,r.Z,u.Z,b.Z) end
+function CFrame.lookAt(a,b) return look(a,b-a) end
+function CFrame.lookAlong(a,d) return look(a,d) end
+
+-- parts: full CFrame read and write
+local pp0=pushp
+pushp=function(d,k,v) pp0(d,k,v) if k=='CFrame' then N.rot(d.id,table.unpack(v.m,1,9)) end end
+local ix,nx=M.__index,M.__newindex
+M.__index=function(o,k)
+ if k=='CFrame' then local id=rawget(o,'__id') local p=N.gp(id,'p') local r=N.gr(id) if p and r then local m={} for i=1,9 do m[i]=r[i-1] end return at(v3(p[0],p[1],p[2]),m) end end
+ return ix(o,k)
+end
+M.__newindex=function(o,k,v)
+ if k=='CFrame' then local id=rawget(o,'__id') N.sp(id,'p',v.X,v.Y,v.Z) N.rot(id,table.unpack(v.m,1,9)) return end
+ nx(o,k,v)
+end
+
+-- player character teleport
+local function tp(c) local p=c.Position or c N.tp(p.X,p.Y,p.Z) end
+getmetatable(HIT).__newindex=function(t,k,v) if k=='CFrame' or k=='Position' then tp(v) else rawset(t,k,v) end end
+function VIMETH.PivotTo(o,c) if o==CHAR2 then tp(c) end end
+VIMETH.SetPrimaryPartCFrame=VIMETH.PivotTo
+VIMETH.MoveTo=VIMETH.PivotTo
+function VIMETH.GetPivot(o) if o==CHAR2 then return HIT.CFrame end return CFrame.new() end
+function METH.GetPivot(o) local c=o.CFrame if c then return c end local s=v3(0,0,0) local n=0 for _,x in ipairs(METH.GetDescendants(o)) do local p=N.gp(x.__id,'p') if p then s=s+v3(p[0],p[1],p[2]) n=n+1 end end return CFrame.new(n>0 and s/n or s) end
+
+-- utilities
+function math.clamp(n,a,b) return math.max(a,math.min(b,n)) end
+function math.sign(n) return n>0 and 1 or n<0 and -1 or 0 end
+function math.round(n) return n>=0 and math.floor(n+0.5) or -math.floor(0.5-n) end
+function math.lerp(a,b,t) return a+(b-a)*t end
+function math.map(n,a,b,c,d) return c+(n-a)*(d-c)/(b-a) end
+function table.find(t,v,i) for k=i or 1,#t do if t[k]==v then return k end end end
+function table.clear(t) for k in pairs(t) do t[k]=nil end end
+function table.clone(t) local r={} for k,v in pairs(t) do r[k]=v end return setmetatable(r,getmetatable(t)) end
+function table.create(n,v) local r={} for i=1,n do r[i]=v end return r end
+function table.getn(t) return #t end
+function table.foreach(t,f) for k,v in pairs(t) do f(k,v) end end
+function table.foreachi(t,f) for i,v in ipairs(t) do f(i,v) end end
+
+-- CollectionService
+local tags,added,removed={},{},{}
+local function sg(t,n) if not t[n] then t[n]=sigNew() end return t[n] end
+local CS={}
+function CS.AddTag(_,o,n) tags[n]=tags[n] or {} if not tags[n][o] then tags[n][o]=true sg(added,n):Fire(o) end end
+function CS.RemoveTag(_,o,n) if tags[n] and tags[n][o] then tags[n][o]=nil sg(removed,n):Fire(o) end end
+function CS.HasTag(_,o,n) return tags[n]~=nil and tags[n][o]==true end
+function CS.GetTagged(_,n) local r={} for o in pairs(tags[n] or {}) do r[#r+1]=o end return r end
+function CS.GetTags(_,o) local r={} for n,s in pairs(tags) do if s[o] then r[#r+1]=n end end return r end
+function CS.GetInstanceAddedSignal(_,n) return sg(added,n) end
+function CS.GetInstanceRemovedSignal(_,n) return sg(removed,n) end
+SVC.CollectionService=CS
+
+-- instance tree helpers, for place objects and script-made objects
+for _,T2 in ipairs({METH,VIMETH}) do
+ function T2.FindFirstAncestor(o,n) local p=o.Parent while p do if p.Name==n then return p end p=p.Parent end end
+ function T2.FindFirstAncestorOfClass(o,c) local p=o.Parent while p do if p.ClassName==c then return p end p=p.Parent end end
+ function T2.FindFirstAncestorWhichIsA(o,c) local p=o.Parent while p do if p:IsA(c) then return p end p=p.Parent end end
+ function T2.IsAncestorOf(o,d) local p=d.Parent while p do if p==o then return true end p=p.Parent end return false end
+ function T2.GetFullName(o) local s=o.Name local p=o.Parent while p and p.Name do s=p.Name..'.'..s p=p.Parent end return s end
+end
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
@@ -1891,6 +2033,9 @@ function makeLua(){
       if(!NODES[i]) return; walk(NODES[i]); if(!ps.length) return;
       const mid=k=>(Math.min(...ps.map(p=>p[k]))+Math.max(...ps.map(p=>p[k])))/2, dx=x-mid(1), dy=y-mid(2), dz=z-mid(3);
       for(const [n,px,py,pz] of ps){ if(n.part&&!n.part.gone){ dyn(n.part); n.part.x=px+dx; n.part.y=py+dy; n.part.z=pz+dz; dsync(n.part); } else { n.data[0]=px+dx; n.data[1]=py+dy; n.data[2]=pz+dz; } } },
+    tp:(x,y,z)=>{ Object.assign(P,{x:x,y:y,z:z,ox:x,oy:y,oz:z,vx:0,vy:0,vz:0}); },
+    gr:i=>{ const p=NODES[i]&&NODES[i].part; return p&&p.R?p.R.slice():undefined; },
+    rot:(i,...r)=>{ const p=NODES[i]&&NODES[i].part; if(!p) return; dyn(p); p.R=r; dsync(p); },
     clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
         const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0] : n.data||STORE[n.id];
         const m=NODES[id]={id,p:pid,c:n.c,n:n.n,ch:[],data}; m.ch=n.ch.map(c=>copy(c,id)); return m; };
