@@ -1277,6 +1277,9 @@ for k in pairs(EV) do if rawget(PLR,k)==nil then PLR[k]=sigNew() end end
 local nothing=function() end
 local extra={Play=nothing,Stop=nothing,Pause=nothing,Resume=nothing,Emit=nothing,Clear=nothing,MakeJoints=nothing}
 for k,f in pairs(extra) do METH[k]=f VIMETH[k]=VIMETH[k] or f end
+SIGS.DescendantRemoving=1 EVN.DescendantRemoving=1
+local destroy0=METH.Destroy
+function METH.Destroy(o) rs(wrap(N.ws()),'DescendantRemoving'):Fire(o) destroy0(o) end
 METH.Remove=METH.Destroy VIMETH.Remove=VIMETH.Destroy
 -- old lowercase spellings
 for _,T2 in ipairs({METH,VIMETH}) do
@@ -1612,12 +1615,12 @@ function applyG(g){
   if(g.sp){ g.sp.textContent=d.tx; g.sp.style.color=hexc(d.tc); }
 }
 // Enum.FrameStyle, drawn with CSS. The border width doubles as the style's padding for children.
-const FRAME_STYLES={1:['ChatBlue',15,'rgba(31,31,31,.8)','#2a8cff',12],2:['RobloxSquare',5,'rgba(31,31,31,.7)',null,0],3:['RobloxRound',5,'rgba(31,31,31,.7)',null,9],4:['ChatGreen',15,'rgba(31,31,31,.8)','#3fbf4f',12],5:['ChatRed',15,'rgba(31,31,31,.8)','#e0433c',12],6:['DropShadow',8,'rgba(80,80,80,.55)',null,6]};
+const FRAME_STYLES={1:['ChatBlue',15,'#fff','#5b8def',5],2:['RobloxSquare',5,'rgba(31,31,31,.7)',null,0],3:['RobloxRound',5,'rgba(31,31,31,.7)',null,9],4:['ChatGreen',15,'#fff','#1fae5b',5],5:['ChatRed',15,'#fff','#ff4449',5],6:['DropShadow',8,'rgba(80,80,80,.55)',null,6]};
 function frameStyle(el,v){
   const id=typeof v==='string'?+(Object.keys(FRAME_STYLES).find(k=>FRAME_STYLES[k][0]===v)||0):v, f=FRAME_STYLES[id], st=el.style;
   if(!f){ if(el._fs){ el._fs=0; st.outline=st.boxShadow=st.borderRadius=''; st.border='1px solid #1b2a35'; st.background='rgb(163,162,165)'; } return; }
-  el._fs=id; st.border=f[1]+'px solid transparent'; st.background=f[2]; st.backgroundClip='border-box'; st.borderRadius=f[4]+'px';
-  st.outline=f[3]?'3px solid '+f[3]:''; st.outlineOffset=f[3]?'-4px':''; st.boxShadow=id===6?'0 3px 10px 3px rgba(0,0,0,.45)':'';
+  el._fs=id; st.border=f[1]+'px solid transparent'; st.background=f[3]?'linear-gradient(90deg,'+f[3]+' 7px,'+f[2]+' 7px)':f[2]; st.backgroundOrigin=st.backgroundClip='border-box'; st.borderRadius=f[4]+'px';
+  st.outline=''; st.boxShadow=id===6?'0 3px 10px 3px rgba(0,0,0,.45)':'';
 }
 function buildGui(list){
   list.sort((a,b)=>a.id-b.id);
@@ -1738,7 +1741,7 @@ function ingest(a){
     let po=null;
     if(cc||HAS_TREE||(fl&2)||(fl&32)){
       po={x:a[o],y:a[o+1],z:a[o+2],hw:(ab(r[0])*sx+ab(r[1])*sy+ab(r[2])*sz)/2,hh:(ab(r[3])*sx+ab(r[4])*sy+ab(r[5])*sz)/2,hd:(ab(r[6])*sx+ab(r[7])*sy+ab(r[8])*sz)/2,s:0,cc:cc};
-      if(HAS_TREE){ po.sx=sx; po.sy=sy; po.sz=sz; po.R=Array.from(r); po.col=a[o+15]; po.tr=a[o+17]; po.id=a[o+19]; }
+      if(HAS_TREE){ po.sx=sx; po.sy=sy; po.sz=sz; po.R=Array.from(r); po.col=a[o+15]; po.tr=a[o+17]; po.id=a[o+19]; po.fl=fl; }
       if(cc&&_isTilt(r)){ po.ob=1; po.ox=sx; po.oy=sy; po.oz=sz; po.oR=Array.from(r); po.oax=null; }
       if(cc){ if(sh){ po.shp=sh; po.sub=shapeColl(a,o,sh); for(const s of po.sub){ parts.push(s); gadd(s); } } else { parts.push(po); gadd(po); } }
       if(fl&32){ po.truss=1; tadd(po); }
@@ -2238,15 +2241,23 @@ function startLua(list){
   if(window.fengari) return go();
   const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js'; s.onload=go; s.onerror=()=>note('Could not load the Lua engine (fengari) - scripts skipped'); document.head.appendChild(s);
 }
+// box with stud/inlet faces for parts that are drawn on their own (cloned from storage or moved by scripts)
+function studGeo(p){
+  const g=new THREE.BoxGeometry(1,1,1), pos=g.attributes.position, nr=g.attributes.normal, sd=new Float32Array(pos.count*3), sz=[p.sx,p.sy,p.sz];
+  for(let i=0;i<pos.count;i++){ const n=[nr.getX(i),nr.getY(i),nr.getZ(i)], ax=n[0]?0:n[1]?1:2, k=faceKind(p.fl,ax,n[ax]); if(!k) continue;
+    const l=[pos.getX(i),pos.getY(i),pos.getZ(i)]; sd[i*3]=(l[STU[ax]]+.5)*sz[STU[ax]]/2; sd[i*3+1]=(l[STV[ax]]+.5)*sz[STV[ax]]/4; sd[i*3+2]=k; }
+  g.setAttribute('stud',new THREE.BufferAttribute(sd,3)); g.userData.key=sz.join(); return g;
+}
 function dyn(p){
   if(p.dm) return p.dm;
   if(p.sub){ for(const s of p.sub){ grem(s); const i=parts.indexOf(s); if(i>=0) parts.splice(i,1); } p.sub=null; }
   if(p.m){ const a=p.m.geometry.attributes.position; if(p.vn!==undefined) a.array.fill(0,p.vs*3,(p.vs+p.vn)*3); else a.array.fill(0,p.k*72,p.k*72+72); a.needsUpdate=true; p.m=null; }
   const m=new THREE.Mesh(p.shp?shapeGeo(p.shp):new THREE.BoxGeometry(1,1,1),new THREE.MeshPhongMaterial({color:p.col,specular:0x0d0d0d,shininess:20,transparent:p.tr>0,opacity:1-p.tr}));
+  if(!p.shp&&((p.fl||0)&~35)){ m.geometry=studGeo(p); m.material.onBeforeCompile=MATS.o.onBeforeCompile; m.userData.stud=1; }
   m.castShadow=m.receiveShadow=true; p.dm=m; DYN.push(m); scene.add(m); dsync(p); return m;
 }
 function dsync(p){
-  const m=p.dm; if(!m) return; m.position.set(p.x,p.y,p.z); m.scale.set(p.sx,p.sy,p.sz); const r=p.R; m.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1));
+  const m=p.dm; if(!m) return; if(m.userData.stud&&m.geometry.userData.key!==[p.sx,p.sy,p.sz].join()){ m.geometry.dispose(); m.geometry=studGeo(p); } m.position.set(p.x,p.y,p.z); m.scale.set(p.sx,p.sy,p.sz); const r=p.R; m.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1));
   m.material.color.setHex(p.col); m.material.opacity=1-p.tr; m.material.transparent=p.tr>0; m.visible=!p.gone;
   const ab=Math.abs; grem(p); const i=parts.indexOf(p); if(i>=0) parts.splice(i,1);
   p.hw=(ab(r[0])*p.sx+ab(r[1])*p.sy+ab(r[2])*p.sz)/2; p.hh=(ab(r[3])*p.sx+ab(r[4])*p.sy+ab(r[5])*p.sz)/2; p.hd=(ab(r[6])*p.sx+ab(r[7])*p.sy+ab(r[8])*p.sz)/2;
@@ -2279,7 +2290,7 @@ function makeLua(){
         const step=now=>{ const dt=Math.min(.05,Math.max(0,(now-last)/1000)); last=now; if(p.gone){ p.falling=false; return; } v+=196.2*.5*dt; p.y-=v*dt; p.x+=vx*dt; p.z+=vz*dt;
           const end=p.y-p.hh<=floor; if(end){ p.y=floor+p.hh; p.falling=false; } dsync(p); if(!end) requestAnimationFrame(step); }; requestAnimationFrame(step); } },
     clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
-        const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0] : n.data||STORE[n.id];
+        const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,((q.fl||0)&~1)|(q.cc?1:0)] : n.data||STORE[n.id];
         const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; const dl=DECALS.get(n.id); if(dl) DECALS.set(id,dl.map(d=>Object.assign({},d,{pose:null}))); m.ch=n.ch.map(c=>copy(c,id)); return m; };
       if(!NODES[i]) return 0; const top=copy(NODES[i],0), list=[];
       const gw=(a,b)=>{ const e=GEL.get(a.id), o=e&&e._o; if(o) list.push(Object.assign({},o.g,{id:b.id,p:b.p,bb:null,bg:o.d.bg,bt:o.d.bt,tx:o.d.tx,tc:o.d.tc,vis:String(o.d.vis),en:String(o.d.en)})); a.ch.forEach((c,k)=>gw(c,b.ch[k])); };
@@ -2290,8 +2301,8 @@ function makeLua(){
       const ge=GEL.get(i); if(ge){ const host=par===SG?GUIROOT:GEL.get(par); if(host) host.appendChild(ge); else ge.remove(); }
       let inw=false; for(let x=np;x;x=NODES[x.p]) if(x.id===WS){ inw=true; break; }
       const walk=m=>{ const d=m.data||STORE[m.id];
-        if(inw&&!m.part&&d){ m.data=d; m.part={x:d[0],y:d[1],z:d[2],sx:d[3],sy:d[4],sz:d[5],R:d.slice(6,15),col:d[15],shp:d[16],tr:d[17],cc:d[18]&1,gone:false}; dyn(m.part); dsync(m.part); }
-        else if(!inw&&m.part){ const q=m.part; m.data=[q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,q.cc?1:0]; q.gone=true; dyn(q); dsync(q); if(q.dm){ scene.remove(q.dm); const k=DYN.indexOf(q.dm); if(k>=0) DYN.splice(k,1); } m.part=null; }
+        if(inw&&!m.part&&d){ m.data=d; m.part={x:d[0],y:d[1],z:d[2],sx:d[3],sy:d[4],sz:d[5],R:d.slice(6,15),col:d[15],shp:d[16],tr:d[17],cc:d[18]&1,fl:d[18],gone:false}; dyn(m.part); dsync(m.part); }
+        else if(!inw&&m.part){ const q=m.part; m.data=[q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,((q.fl||0)&~1)|(q.cc?1:0)]; q.gone=true; dyn(q); dsync(q); if(q.dm){ scene.remove(q.dm); const k=DYN.indexOf(q.dm); if(k>=0) DYN.splice(k,1); } m.part=null; }
         m.ch.forEach(walk); };
       walk(n); },
     mk:(cls,nm)=>{ const id=1e9+(++MKN); const p={x:0,y:0,z:0,sx:4,sy:1,sz:2,col:0xa3a2a5,tr:0,cc:1,R:[1,0,0,0,1,0,0,0,1],hw:2,hh:.5,hd:1,gone:false};
