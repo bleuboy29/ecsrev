@@ -1610,7 +1610,7 @@ function wgUpdate(){
 function applyG(g){
   const d=g.d, el=g.el, scr=g.scr;
   el.style.display=(d.vis===false||d.en===false)?'none':(scr?'block':'flex');
-  const c=d.bg|0, r=(c>>16)&255, gg=(c>>8)&255, b=c&255; el.style.background=d.bt>=1?'transparent':'rgba('+r+','+gg+','+b+','+(1-d.bt)+')';
+  const c=d.bg|0, r=(c>>16)&255, gg=(c>>8)&255, b=c&255; if(!el._fs) el.style.background=d.bt>=1?'transparent':'rgba('+r+','+gg+','+b+','+(1-d.bt)+')';
   if(scr) el.style.background='transparent';
   if(g.sp){ g.sp.textContent=d.tx; g.sp.style.color=hexc(d.tc); }
 }
