@@ -10,7 +10,7 @@ const ITEMS = [
 export default function Privacy() {
   return <main className='pv'>
     <header>
-      <img src='/img/syntax-logo.png' alt='Syntax' />
+      <img src='/img/syntax-logo.png' alt='Syntax logo' />
       <h1>Privacy Information</h1>
       <div>Last Updated: December 25th, 2026</div>
     </header>
