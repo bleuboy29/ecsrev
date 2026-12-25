@@ -43,6 +43,35 @@ const detailsMap = {
   },
 }
 
+const CLOTHES = [2, 11, 12];
+
+const dataUrl = file => new Promise((ok, bad) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result);
+  r.onerror = () => bad(new Error('Cannot read the file'));
+  r.readAsDataURL(file);
+});
+
+const uploadClothing = async (assetType, name, file) => {
+  if (!/^image\/(png|jpeg)$/.test(file.type)) throw new Error('Only PNG or JPG images are allowed');
+  if (file.size > 1500000) throw new Error('Image must be under 1.5 MB');
+  const url = await dataUrl(file);
+  const size = await new Promise((ok, bad) => {
+    const im = new Image();
+    im.onload = () => ok([im.width, im.height]);
+    im.onerror = () => bad(new Error('This is not an image'));
+    im.src = url;
+  });
+  if (assetType !== 2 && (size[0] !== 585 || size[1] !== 559)) throw new Error('Use the 585x559 template');
+  if (!window.__renderClothing) throw new Error('Renderer is not loaded, reload the page');
+  const thumb = await window.__renderClothing(assetType, url);
+  const res = await fetch('/api/develop-upload', {
+    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assetType, name, file: url.split(',')[1], thumb: thumb.split(',')[1] }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Upload failed: ' + res.status);
+};
+
 const useStyles = createUseStyles({
   subtext: {
     color: '#d2d2d2',
@@ -80,12 +109,13 @@ const Clothing = props => {
     if (image.size === 0) return setFeedback('The file is empty');
 
     setLocked(true);
-    uploadAsset({
+    const job = CLOTHES.includes(id) ? uploadClothing(id, nameRef.current.value, image) : uploadAsset({
       name: nameRef.current.value,
       assetTypeId: id,
       file: image,
       groupId,
-    }).then(() => {
+    });
+    job.then(() => {
       window.location.reload();
     }).catch(e => {
       setFeedback(e.message);
@@ -96,6 +126,11 @@ const Clothing = props => {
   useEffect(() => {
     setAssetList(null);
     if (!auth.userId && !groupId) return;
+    if (CLOTHES.includes(id)) {
+      fetch('/api/develop-upload?type=' + id, { credentials: 'same-origin' })
+        .then(r => r.ok ? r.json() : { data: [] }).then(setAssetList);
+      return;
+    }
     getCreatedItems({
       limit: 100,
       cursor: '',
@@ -120,7 +155,7 @@ const Clothing = props => {
     <div className='col-12'>
       <div className='ms-4 me-4 mt-4'>
         {details.templateUrl ? <p>Did you use the template? If not, <a href={details.templateUrl}>download it here</a>.</p> : null}
-        <p>Find your {details.fileLabel}: <input ref={fileRef} type='file'/> {feedback && <span className='text-danger'>{feedback}</span>}</p>
+        <p>Find your {details.fileLabel}: <input ref={fileRef} type='file' accept={CLOTHES.includes(id) ? 'image/png,image/jpeg' : undefined}/> {feedback && <span className='text-danger'>{feedback}</span>}</p>
         <p>{details.name} Name: <input ref={nameRef} type='text' className={s.inputItemName}/></p>
         <div className='float-left'>
           <ActionButton disabled={locked} label='Upload' onClick={onSubmit}/>
@@ -131,7 +166,9 @@ const Clothing = props => {
       {assetList ? (
         assetList.data.length === 0 ?
           <p>You haven't created any {details.namePlural.toLowerCase()}.</p>
-          : <AssetList assets={assetList.data}/>
+          : CLOTHES.includes(id) ? assetList.data.map(a => <p key={a.id}>
+            <a href={'/catalog/' + a.id + '/item'}><img src={'/api/item-thumb?id=' + a.id} width='110' height='110' alt=''/> {a.name}</a>
+          </p>) : <AssetList assets={assetList.data}/>
       ) : null}
     </div>
   </div>
