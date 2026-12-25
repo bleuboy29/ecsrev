@@ -10,7 +10,7 @@ import LoginArea from "./components/loginArea";
 import Logo from "./components/logo";
 import NavigationLinks from "./components/navigationLinks";
 import Search from "./components/search";
-import RobloxHeaderFrame from "./components/robloxHeaderFrame";
+import Navbar2021 from "./components/Navbar2021"; // 2021
 import { is2021 } from "../../services/siteYear";
 import SyntaxSubNav from "./components/syntaxSubNav";
 
@@ -57,7 +57,10 @@ const Navbar = () => {
         <div className={`${s.row} row`}>
           <div className='col-12 col-lg-8'>
             <div className={`${s.row} row`}>
-              {is2021(theme, themeType) ? <div className='col-12'><RobloxHeaderFrame></RobloxHeaderFrame></div> : <>
+              {is2021(theme, themeType) ? <>
+                <Logo></Logo>
+                <div className='col' style={{ display: 'flex', minWidth: 0 }}><Navbar2021></Navbar2021></div>
+              </> : <>
                 <Logo></Logo>
                 <NavigationLinks></NavigationLinks>
                 {isSyntax ? null : <Search></Search>}
