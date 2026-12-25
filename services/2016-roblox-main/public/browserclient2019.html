@@ -1622,6 +1622,11 @@ function finish(){
   if(SPS.length){ const s=SPS[0]; SP.x=s.x; SP.y=s.y+.5; SP.z=s.z; } else { SP.x=0; SP.y=50; SP.z=0; const f=near(0,0,2); let t=-1e9; for(const p of f) if(Math.abs(p.x)<=p.hw&&Math.abs(p.z)<=p.hd) t=Math.max(t,p.y+p.hh); if(t>-1e8) SP.y=t+.5; }
   LOADING=false; respawn(); LST=1; setTimeout(()=>hideLS(true),500);
   if(WORKER.guis.length) buildGui(WORKER.guis);
+  try{ const sc=WORKER.scripts||[], L=window.__log, path=id=>{ const r=[]; for(let n=NODES[id];n;n=NODES[n.p]) r.unshift(n.n); return r.join('.'); };
+    L('info','[place] scripts found: '+sc.length+' (Script: '+sc.filter(x=>x.c==='Script').length+', LocalScript: '+sc.filter(x=>x.c==='LocalScript').length+', ModuleScript: '+sc.filter(x=>x.c==='ModuleScript').length+')');
+    for(const x of sc) L('info','[place] '+x.c+' '+(path(x.id)||x.n)+' - '+x.s.split('\n').length+' lines');
+    L('info','[place] stored parts (ServerStorage etc.): '+Object.keys(STORE).length);
+  }catch(e){ window.__log('error','report: '+e.message); }
   if(WORKER.scripts && WORKER.scripts.length) startLua(WORKER.scripts);
   WORKER.terminate();
 }
