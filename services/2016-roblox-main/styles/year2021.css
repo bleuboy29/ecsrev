@@ -40,3 +40,7 @@ body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) [class
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) [class*='hover-icon-nav-']:hover { color: var(--y21-text) !important; }
 /* кнопка Upgrade Now: белый текст на тёмной кнопке */
 body.year-2021:not(.theme-syntax) .navbar-wrapper-main > div:not(.navbar) a[href='/internal/membership'] p { color: #fff !important; }
+
+/* ===== Настоящий навбар из Games.html (iframe) ===== */
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar { padding-top: 0 !important; padding-bottom: 0 !important; }
+body.year-2021:not(.theme-syntax) .navbar-wrapper-main nav.navbar .col-lg-4 { padding-top: 6px; }
