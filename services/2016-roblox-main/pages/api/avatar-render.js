@@ -35,17 +35,17 @@ export default async function handler(req, res) {
         'select body_colors, wearing, updated_at::text as v, (render_stale or render is null or headshot is null) as stale from public.user_avatar where user_id = $1', [uid])).rows[0];
       let colors = r.body_colors; if (typeof colors === 'string') { try { colors = JSON.parse(colors); } catch { colors = {}; } }
       const wearing = (r.wearing || []).map(Number);
-      let shirt = null, pants = null, hats = [];
+      let shirt = null, pants = null, tshirt = null, hats = [];
       if (wearing.length) {
         // only bought items are drawn
         const rows = (await pool.query(
           `select i.id, i.type from public.catalog_items i join public.item_files f on f.item_id = i.id
-           where i.id = any($1::int8[]) and i.type in ('Shirt', 'Pants', 'Hat')
+           where i.id = any($1::int8[]) and i.type in ('Shirt', 'Pants', 'TShirt', 'Hat')
              and i.id in (select item_id from public.user_items where user_id = $2)`, [wearing, uid])).rows;
         const typeOf = new Map(rows.map(x => [Number(x.id), x.type]));
-        wearing.forEach(id => { const t = typeOf.get(id); if (t === 'Shirt') shirt = id; else if (t === 'Pants') pants = id; else if (t === 'Hat') hats.push(id); });   // the last one worn wins
+        wearing.forEach(id => { const t = typeOf.get(id); if (t === 'Shirt') shirt = id; else if (t === 'Pants') pants = id; else if (t === 'TShirt') tshirt = id; else if (t === 'Hat') hats.push(id); });   // the last one worn wins
       }
-      return res.status(200).json({ stale: !!r.stale, version: r.v, bodyColors: colors || {}, wearing, shirt, pants, hats });
+      return res.status(200).json({ stale: !!r.stale, version: r.v, bodyColors: colors || {}, wearing, shirt, pants, tshirt, hats });
     }
 
     if (req.method === 'POST') {
