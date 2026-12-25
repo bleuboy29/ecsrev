@@ -1195,6 +1195,11 @@ local function stub(path) return setmetatable({},{
   if k=='Wait' then return function() wait(0.03) return 0 end end return stub(p) end,
  __call=function() if not seen[path] then seen[path]=true N.pr('Script error: not supported: '..path) end return stub(path..'()') end}) end
 dummy=function() return stub('?') end
+function __where()
+ local seen,c={},0
+ for _,e in ipairs(T) do local t=debug.traceback(e.co) if not seen[t] and c<25 then seen[t]=true c=c+1 N.pr('[waiting] '..t) end end
+ N.pr('[waiting] sleeping threads: '..#T)
+end
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
@@ -2199,7 +2204,9 @@ function makeLua(){
       if(hit&&!touching.has(i)){ touching.add(i); fire(i); } else if(!hit) touching.delete(i); } }
     tick(dt);
   })();
-  return { stop:()=>{ watch.clear(); touching.clear(); stop(); for(const [k,e] of GEL) if(k>=2e9){ e.remove(); GEL.delete(k); } }, start:list=>{ try{ init(); }catch(e){ note('Tool init failed: '+e); } let n=0; const SKIP=/^(PlayerModule|PlayerScriptsLoader|ChatScript|BubbleChat|RbxCharacterSounds|Animate|Health|ChatMain|ControlScript|CameraScript)$/; for(const s of list) if(s.c!=='ModuleScript'&&!SKIP.test(s.n)&&n++<400){ try{ run(s.id); }catch(e){ note('Script '+s.n+' failed to start: '+(e&&e.message||e)); } } try{ fengari.load('return __post')()(); }catch(e){ note('PlayerAdded: '+(e&&e.message||e)); } } };
+  return { stop:()=>{ watch.clear(); touching.clear(); stop(); for(const [k,e] of GEL) if(k>=2e9){ e.remove(); GEL.delete(k); } }, start:list=>{ const inStorage=id=>{ for(let x=NODES[id];x;x=NODES[x.p]) if(/^(ServerStorage|ReplicatedStorage|Lighting)$/.test(x.c)) return true; return false; };
+    const where=()=>{ try{ fengari.load('return __where')()(); }catch(e){ window.__log('error','trace: '+e.message); } }; setTimeout(where,5000); setTimeout(where,30000);
+    try{ init(); }catch(e){ note('Tool init failed: '+e); } let n=0; const SKIP=/^(PlayerModule|PlayerScriptsLoader|ChatScript|BubbleChat|RbxCharacterSounds|Animate|Health|ChatMain|ControlScript|CameraScript)$/; for(const s of list) if(s.c!=='ModuleScript'&&!SKIP.test(s.n)&&!inStorage(s.id)&&n++<400){ window.__log('info','[run] start '+s.n); try{ run(s.id); }catch(e){ note('Script '+s.n+' failed to start: '+(e&&e.message||e)); } } try{ fengari.load('return __post')()(); }catch(e){ note('PlayerAdded: '+(e&&e.message||e)); } } };
 }
 
 function add(x,y,z,w,h,d,c,map){
