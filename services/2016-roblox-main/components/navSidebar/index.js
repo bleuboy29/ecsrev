@@ -3,6 +3,8 @@ import { createUseStyles } from "react-jss";
 import AuthenticationStore from "../../stores/authentication";
 import NavigationStore from "../../stores/navigation";
 import LinkEntry from "./components/linkEntry";
+import { getTheme, themeType } from "../../services/theme";
+import { is2021 } from "../../services/siteYear";
 
 const useNavSideBarStyles = createUseStyles({
   container: {
@@ -78,7 +80,7 @@ const NavSideBar = props => {
       <LinkEntry name='Profile' url={'/users/' + authStore.userId + '/profile'} icon='icon-nav-profile' />
       <LinkEntry name='Messages' url='/My/Messages' icon='icon-nav-message' count={authStore.notificationCount.messages} />
       <LinkEntry name='Friends' url={'/users/' + authStore.userId + '/friends'} icon='icon-nav-friends' count={authStore.notificationCount.friendRequests} />
-      <LinkEntry name='Character' url='/My/Character.aspx' icon='icon-nav-charactercustomizer' />
+      <LinkEntry name={is2021(getTheme(), themeType) ? 'Avatar' : 'Character'} url='/My/Character.aspx' icon='icon-nav-charactercustomizer' />
       <LinkEntry name='Inventory' url={'/users/' + authStore.userId + '/inventory'} icon='icon-nav-inventory' />
       <LinkEntry name='Trade' url='/My/Trades.aspx' icon='icon-nav-trade' count={authStore.notificationCount.trades} />
       <LinkEntry name='Groups' url='/My/Groups.aspx' icon='icon-nav-group' />
