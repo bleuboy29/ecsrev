@@ -4,6 +4,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 // Roblox CSS
 import '../styles/roblox/icons.css';
 import '../styles/syntaxTheme.css';
+import '../styles/year2021.css';
 import Navbar from '../components/navbar';
 import React, {useEffect, useState} from 'react';
 import Head from 'next/head';
@@ -14,6 +15,7 @@ import LoginModalStore from '../stores/loginModal';
 import AuthenticationStore from '../stores/authentication';
 import NavigationStore from '../stores/navigation';
 import { getTheme, themeType } from '../services/theme';
+import { getSiteYear } from '../services/siteYear';
 import MainWrapper from '../components/mainWrapper';
 import GlobalAlert from '../components/globalAlert';
 import ThumbnailStore from "../stores/thumbnailStore";
@@ -93,6 +95,7 @@ function RobloxApp({ Component, pageProps }) {
       const divBackground = theme === themeType.syntax ? '#1a1a1a' : theme === themeType.obc2016 ? 'url(/img/Unofficial/obc_theme_2016_bg.png) repeat-x #222224' : document.getElementById('theme-2016-enabled') ? '#e3e3e3' : '#fff';
       el[0].setAttribute('style', 'background: ' + divBackground);
       if (theme === themeType.syntax) el[0].classList.add('theme-syntax'); else el[0].classList.remove('theme-syntax');
+      if (getSiteYear() === '2021') el[0].classList.add('year-2021'); else el[0].classList.remove('year-2021');
       if (theme === themeType.korone) el[0].style.setProperty('--theme-accent', '#8A5149');
     }
   }, [pageProps]);
