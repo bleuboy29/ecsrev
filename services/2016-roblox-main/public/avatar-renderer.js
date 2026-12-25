@@ -7,7 +7,7 @@
   window.__avatarRenderer = true;
 
   var FACING_DEFAULT = 1;    // used only if the face direction can't be detected: +1 front looks to +X, -1 to -X
-  var RENDERER_VERSION = '9';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
+  var RENDERER_VERSION = '10';   // raise this number after changing how the picture looks -> everyone's picture is redrawn once
   var SIZE = 420;            // output size in px
   var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   var RIG_URL = '/RIg.obj', TEX_URL = '/BaconRig1_diff.png';
@@ -132,17 +132,19 @@
     return { front: [x.front, 355, 64, 128], back: [x.back, 355, 64, 128], right: [x.right, 355, 64, 128], left: [x.left, 355, 64, 128], top: [top, 289, 64, 64], bottom: [top, 487, 64, 64] };
   }
   function loadClothes(s) {
-    var out = { shirt: null, pants: null };
+    var out = { shirt: null, pants: null, tshirt: null };
     var jobs = [];
     if (s.shirt) jobs.push(loadImage('/api/item-image?id=' + s.shirt).then(function (im) { out.shirt = im; }));
     if (s.pants) jobs.push(loadImage('/api/item-image?id=' + s.pants).then(function (im) { out.pants = im; }));
+    if (s.tshirt) jobs.push(loadImage('/api/item-image?id=' + s.tshirt).then(function (im) { out.tshirt = im; }));
     return Promise.all(jobs).then(function () { return out; });
   }
   // body colour everywhere, then the clothes on top (pants first, shirt over them)
-  function clothTexture(colorHex, layers) {
+  function clothTexture(colorHex, layers, decal) {
     var c = document.createElement('canvas'); c.width = TW; c.height = TH;
     var x = c.getContext('2d'); x.fillStyle = colorHex; x.fillRect(0, 0, TW, TH);
     layers.forEach(function (im) { if (im) x.drawImage(im, 0, 0, TW, TH); });
+    if (decal) x.drawImage(decal, TORSO_RECTS.front[0], TORSO_RECTS.front[1], 128, 128);   // T-Shirt: front of the torso only
     var t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
   }
   // The hands are separate pieces of the arm mesh: returns 1 for every triangle that belongs to a hand (it stays skin colour)
@@ -254,14 +256,14 @@
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.nor, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
       var mat, layers = null, rects = null;
-      if (clothes && (clothes.shirt || clothes.pants) && kind !== 'head') {
+      if (clothes && (clothes.shirt || clothes.pants || clothes.tshirt) && kind !== 'head') {
         if (kind === 'torso') { rects = TORSO_RECTS; layers = [clothes.pants, clothes.shirt]; }
         else if (kind === 'arm') { rects = limbRects(isRight); layers = [clothes.shirt]; }
         else { rects = limbRects(isRight); layers = [clothes.pants]; }
-        if (!layers.some(Boolean)) { layers = null; rects = null; }
+        if (!layers.some(Boolean) && !(kind === 'torso' && clothes.tshirt)) { layers = null; rects = null; }
       }
       if (layers) {
-        var ct = clothTexture(hexOf(colors[key]), layers);
+        var ct = clothTexture(hexOf(colors[key]), layers, kind === 'torso' ? clothes.tshirt : null);
         textures.push(ct);
         geo.setAttribute('uv', new THREE.BufferAttribute(clothUV(g, rects, meta[name].box, facing), 2));
         mat = new THREE.MeshLambertMaterial({ map: ct });
@@ -326,6 +328,17 @@
     built.textures.forEach(function (t) { t.dispose(); });
     return { render: full, headshot: head };
   }
+
+  // preview of one clothing item on a white mannequin (used when uploading on the Develop page)
+  window.__renderClothing = async function (assetType, url) {
+    THREE = await loadThree();
+    var rig = await loadRig(), im = await loadImage(url);
+    if (!im) throw new Error('Cannot read the image');
+    var colors = {};
+    ['headColorId', 'torsoColorId', 'rightArmColorId', 'leftArmColorId', 'rightLegColorId', 'leftLegColorId'].forEach(function (k) { colors[k] = 1001; });
+    var clothes = { shirt: assetType === 11 ? im : null, pants: assetType === 12 ? im : null, tshirt: assetType === 2 ? im : null };
+    return drawBoth(rig, colors, clothes, []).render;
+  };
 
   async function tick() {
     if (busy || document.hidden) return;
