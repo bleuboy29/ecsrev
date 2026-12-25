@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const TYPE_BY_ID = { 8: 'Hat', 11: 'Shirt', 12: 'Pants', 18: 'Face', 19: 'Gear', 32: 'Package' };
+const TYPE_BY_ID = { 2: 'TShirt', 8: 'Hat', 11: 'Shirt', 12: 'Pants', 18: 'Face', 19: 'Gear', 32: 'Package' };
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).end();
