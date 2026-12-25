@@ -41,9 +41,9 @@ const shape = r => ({
   productId: Number(r.id),
   itemRestrictions: [],
   genres: ['All'],
-  creatorName: 'Syntax',
+  creatorName: r.creator_name || 'Syntax',
   creatorType: 'User',
-  creatorTargetId: 1,
+  creatorTargetId: Number(r.creator_id) || 1,
   favoriteCount: 0,
   createdAt: r.created_at,
   updatedAt: r.created_at,
@@ -77,7 +77,12 @@ export default async function handler(req, res) {
     if (op === 'details' && req.method === 'POST') {
       const ids = ((req.body || {}).ids || []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0).slice(0, 100);
       if (!ids.length) return res.json({ data: [] });
-      const rows = (await pool.query('select id, name, type, price, description, created_at from public.catalog_items where id = any($1::int8[])', [ids])).rows;
+      const rows = (await pool.query(
+        // to_jsonb: works even before the creator_id column exists
+        `select c.id, c.name, c.type, c.price, c.description, c.created_at, u.id as creator_id, u.username as creator_name
+         from public.catalog_items c
+         left join public."user" u on u.id = (to_jsonb(c)->>'creator_id')::bigint
+         where c.id = any($1::int8[])`, [ids])).rows;
       return res.json({ data: rows.map(shape) });
     }
     return res.status(404).end();
