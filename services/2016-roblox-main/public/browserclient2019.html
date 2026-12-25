@@ -1909,11 +1909,15 @@ let pumping=false;
 function pump(w){
   if(w!==WORKER||w.dead) return;
   const t0=performance.now();
-  while(QUEUE.length && performance.now()-t0<(LOADING?12:6)){ const q=QUEUE[0]; ingest(q.a.subarray(q.o,q.o+20*400)); q.o+=20*400; if(q.o>=q.a.length) QUEUE.shift(); }
+  while(QUEUE.length && performance.now()-t0<(LOADING?60:6)){ const q=QUEUE[0]; ingest(q.a.subarray(q.o,q.o+20*400)); q.o+=20*400; if(q.o>=q.a.length) QUEUE.shift(); }
+  if(LOADING && t0>(w.logAt||0)){ w.logAt=t0+3000; console.log('[load] parts queue: '+QUEUE.length+', place parsed: '+w.done); }
   if(QUEUE.length || !w.done){ requestAnimationFrame(()=>pump(w)); return; }
   for(const [k,b] of [...BLD]) bflush(k,b);
   for(const [k,b] of [...SBLD]) sflush(k,b);
-  finish();
+  try{ finish(); }catch(err){ console.error('[load] finish failed',err); window.__log('error','finish: '+err.message); }
+  for(const m of TERR) m.visible=true;
+  if(LOADING){ LOADING=false; LST=1; hideLS(true); }
+  console.log('[load] done');
 }
 function finish(){
   fitShadow();
@@ -2558,7 +2562,7 @@ function addTerrain(d){
   for(const t of d.m){ const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(t.pos,3)); g.setAttribute('normal',new THREE.BufferAttribute(t.nor,3)); g.setAttribute('color',new THREE.BufferAttribute(t.col,3)); g.setIndex(new THREE.BufferAttribute(t.idx,1));
     const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,transparent:t.water,opacity:t.water?.6:1,depthWrite:!t.water,side:t.water?THREE.DoubleSide:THREE.FrontSide}));
-    m.receiveShadow=true; m.castShadow=!t.water; scene.add(m); TERR.push(m); }
+    m.receiveShadow=true; m.castShadow=false; m.visible=!LOADING; scene.add(m); TERR.push(m); }
   const b=d.box; for(let i=0;i<b.length;i+=6){ const p={x:b[i],y:b[i+1],z:b[i+2],hw:b[i+3],hh:b[i+4],hd:b[i+5],s:0,cc:1}; parts.push(p); gadd(p); }
 }
 
