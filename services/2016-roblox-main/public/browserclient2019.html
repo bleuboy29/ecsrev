@@ -1281,6 +1281,31 @@ SIGS.DescendantRemoving=1 EVN.DescendantRemoving=1
 local destroy0=METH.Destroy
 function METH.Destroy(o) rs(wrap(N.ws()),'DescendantRemoving'):Fire(o) destroy0(o) end
 METH.Remove=METH.Destroy VIMETH.Remove=VIMETH.Destroy
+-- ray casts against collidable parts
+local function ids(list)
+ local t={} for _,x in pairs(list) do local i=type(x)=='table' and rawget(x,'__id') if i then t[#t+1]=tostring(i) end end return table.concat(t,',')
+end
+local function cast(origin,dir,list)
+ local h=N.ray(origin.X,origin.Y,origin.Z,dir.X,dir.Y,dir.Z,ids(list))
+ if not h then return nil end
+ return (h[0]~=0 and wrap(h[0]) or nil),Vector3.new(h[1],h[2],h[3]),Vector3.new(h[4],h[5],h[6])
+end
+local function old(ray,list)
+ local p,pos,n=cast(ray.Origin,ray.Direction,list)
+ if not pos then return nil,ray.Origin+ray.Direction,Vector3.new(0,0,0),Enum.Material.Air end
+ return p,pos,n,Enum.Material.Plastic
+end
+function METH.FindPartOnRay(o,ray,ignore) return old(ray,{ignore}) end
+function METH.FindPartOnRayWithIgnoreList(o,ray,list) return old(ray,list or {}) end
+METH.findPartOnRay=METH.FindPartOnRay
+RaycastParams={new=function() return {FilterDescendantsInstances={}} end}
+function METH.Raycast(o,origin,dir,params)
+ local list={}
+ if params and type(params.FilterDescendantsInstances)=='table' and not tostring(params.FilterType and params.FilterType.Name):find('list') and not tostring(params.FilterType and params.FilterType.Name):find('Include') then list=params.FilterDescendantsInstances end
+ local p,pos,n=cast(origin,dir,list)
+ if not p then return nil end
+ return {Instance=p,Position=pos,Normal=n,Distance=(pos-origin).Magnitude,Material=Enum.Material.Plastic}
+end
 -- sounds
 local SPROP={SoundId=1,Volume=1,Looped=1}
 local vkeys=setmetatable({},{__mode='k'}) local vn=0
@@ -1717,6 +1742,46 @@ function rbxSound(key,act){
 }
 for(const ev of ['pointerdown','keydown']) window.addEventListener(ev,()=>{ for(const a of SWAIT) a.play().catch(()=>{}); SWAIT.clear(); },true);
 function soundClear(){ for(const a of AUD.values()) a.pause(); AUD.clear(); SOUNDS.clear(); SWAIT.clear(); }
+// Seat / VehicleSeat: touch to sit, Space to get off. A VehicleSeat drives its whole Model (W/S, A/D).
+const SEAT={id:0,v:0,parts:null,cool:0,list:[],scan:0};
+function seatVehicle(n){
+  let m=null; for(let x=NODES[n.p];x&&x.id!==WS;x=NODES[x.p]) if(x.c==='Model'){ m=x; break; }
+  const out=[]; const walk=x=>{ if(x.part&&!x.part.gone&&x.part.R) out.push(x.part); x.ch.forEach(walk); };
+  walk(m||n); return out.length>1500?[n.part]:out;
+}
+function seatDrive(p,dt){
+  const max=25, th=(keys.w?1:0)-(keys.s?1:0), st=(keys.d?1:0)-(keys.a?1:0), goal=th*max;
+  SEAT.v+=Math.max(-30*dt,Math.min(30*dt,goal-SEAT.v));
+  const a=-st*1.5*dt*Math.max(-1,Math.min(1,SEAT.v/8));
+  let fx=-p.R[2], fz=-p.R[8]; const l=Math.hypot(fx,fz)||1; fx/=l; fz/=l;
+  const dx=fx*SEAT.v*dt, dz=fz*SEAT.v*dt, mine=new Set(SEAT.parts);
+  // keep the lowest point of the vehicle on the ground under the seat
+  let low=Infinity; for(const q of SEAT.parts) low=Math.min(low,q.y-q.hh);
+  let floor=-Infinity; for(const q of near(p.x+dx,p.z+dz,4)){ const t=q.y+q.hh; if(!mine.has(q)&&!mine.has(q.owner)&&Math.abs(p.x+dx-q.x)<=q.hw&&Math.abs(p.z+dz-q.z)<=q.hd&&t<=low+2.5&&t>floor) floor=t; }
+  let dy=0; if(floor>-Infinity) dy=Math.max(floor-low,-60*dt); else dy=-60*dt;
+  if(Math.abs(dx)+Math.abs(dz)+Math.abs(a)+Math.abs(dy)<1e-4) return;
+  const c=Math.cos(a), si=Math.sin(a), px=p.x, pz=p.z;
+  for(const q of SEAT.parts){ if(q.gone) continue; dyn(q);
+    const rx=q.x-px, rz=q.z-pz, R=q.R; q.x=px+c*rx+si*rz+dx; q.z=pz-si*rx+c*rz+dz; q.y+=dy;
+    q.R=[c*R[0]+si*R[6],c*R[1]+si*R[7],c*R[2]+si*R[8],R[3],R[4],R[5],-si*R[0]+c*R[6],-si*R[1]+c*R[7],-si*R[2]+c*R[8]];
+    dsync(q); }
+}
+let seatLast=performance.now();
+function seatTick(now){
+  requestAnimationFrame(seatTick); const dt=Math.min(.05,Math.max(0,(now-seatLast)/1000)); seatLast=now;
+  if(LOADING) return;
+  SEAT.cool=Math.max(0,SEAT.cool-dt); SEAT.scan-=dt;
+  if(SEAT.scan<=0){ SEAT.scan=1; SEAT.list=Object.values(NODES).filter(n=>n.c==='Seat'||n.c==='VehicleSeat'); }
+  if(!SEAT.id){ if(SEAT.cool>0) return;
+    for(const n of SEAT.list){ const p=n.part; if(!p||p.gone||!p.R) continue;
+      if(Math.abs(P.x-p.x)<=p.hw+.6&&Math.abs(P.z-p.z)<=p.hd+.6&&P.y>=p.y-p.hh-1.5&&P.y<=p.y+p.hh+1){ SEAT.id=n.id; SEAT.v=0; SEAT.parts=n.c==='VehicleSeat'?seatVehicle(n):null; break; } }
+    return; }
+  const n=NODES[SEAT.id], p=n&&n.part;
+  if(!p||p.gone||keys[' ']){ SEAT.id=0; SEAT.cool=1.5; if(keys[' ']){ P.vy=JUMP; P.y+=1; } return; }
+  if(SEAT.parts) seatDrive(p,dt);
+  P.x=p.x; P.z=p.z; P.y=p.y+p.hh-1; P.vx=P.vy=P.vz=0; P.g=false; P.yaw=Math.atan2(-p.R[2],-p.R[8]);
+}
+requestAnimationFrame(seatTick);
 const DECALS=new Map(), DECM=new Map(), DECFAIL=new Set();
 // face order: Right, Top, Back, Left, Bottom, Front -> [u axis, v axis, normal]
 const DFACE=[[[0,0,-1],[0,1,0],[1,0,0]],[[1,0,0],[0,0,-1],[0,1,0]],[[1,0,0],[0,1,0],[0,0,1]],[[0,0,1],[0,1,0],[-1,0,0]],[[1,0,0],[0,0,1],[0,-1,0]],[[-1,0,0],[0,1,0],[0,0,-1]]];
@@ -1774,7 +1839,7 @@ function ingest(a){
       po={x:a[o],y:a[o+1],z:a[o+2],hw:(ab(r[0])*sx+ab(r[1])*sy+ab(r[2])*sz)/2,hh:(ab(r[3])*sx+ab(r[4])*sy+ab(r[5])*sz)/2,hd:(ab(r[6])*sx+ab(r[7])*sy+ab(r[8])*sz)/2,s:0,cc:cc};
       if(HAS_TREE){ po.sx=sx; po.sy=sy; po.sz=sz; po.R=Array.from(r); po.col=a[o+15]; po.tr=a[o+17]; po.id=a[o+19]; po.fl=fl; }
       if(cc&&_isTilt(r)){ po.ob=1; po.ox=sx; po.oy=sy; po.oz=sz; po.oR=Array.from(r); po.oax=null; }
-      if(cc){ if(sh){ po.shp=sh; po.sub=shapeColl(a,o,sh); for(const s of po.sub){ parts.push(s); gadd(s); } } else { parts.push(po); gadd(po); } }
+      if(cc){ if(sh){ po.shp=sh; po.sub=shapeColl(a,o,sh); for(const s of po.sub){ s.id=po.id; parts.push(s); gadd(s); } } else { parts.push(po); gadd(po); } }
       if(fl&32){ po.truss=1; tadd(po); }
     }
     if(fl&2) SPS.push({x:a[o],y:a[o+1]+sy/2,z:a[o+2]});
@@ -2319,6 +2384,20 @@ function makeLua(){
     gr:i=>{ const p=NODES[i]&&NODES[i].part; return p&&p.R?p.R.slice():undefined; },
     rot:(i,...r)=>{ const p=NODES[i]&&NODES[i].part; if(!p) return; dyn(p); p.R=r; dsync(p); },
     snd:(i,act)=>rbxSound(i,act),
+    ray:(ox,oy,oz,dx,dy,dz,ignore)=>{ const skip=new Set(); const walk=n=>{ if(!n) return; skip.add(n.id); n.ch.forEach(walk); };
+      String(ignore||'').split(',').forEach(i=>{ if(i) walk(NODES[+i]); });
+      let best=1.0000001, hit=null;
+      for(const p of near(ox+dx/2,oz+dz/2,Math.min(600,Math.max(Math.abs(dx),Math.abs(dz))/2+1))){
+        if(p.gone||(p.id!==undefined&&skip.has(p.id))) continue;
+        const R=p.oR||p.R||[1,0,0,0,1,0,0,0,1], h=p.oR?[p.ox/2,p.oy/2,p.oz/2]:p.R?[p.sx/2,p.sy/2,p.sz/2]:[p.hw,p.hh,p.hd];
+        const rx=ox-p.x, ry=oy-p.y, rz=oz-p.z; let t0=0, t1=best, ax=-1, sg=0, ok=true;
+        for(let k=0;k<3;k++){ const o=R[k]*rx+R[3+k]*ry+R[6+k]*rz, d=R[k]*dx+R[3+k]*dy+R[6+k]*dz;
+          if(Math.abs(d)<1e-9){ if(Math.abs(o)>h[k]){ ok=false; break; } continue; }
+          let a=(-h[k]-o)/d, b=(h[k]-o)/d; if(a>b){ const t=a; a=b; b=t; }
+          if(a>t0){ t0=a; ax=k; sg=d>0?-1:1; } if(b<t1) t1=b; if(t0>t1){ ok=false; break; } }
+        if(ok&&ax>=0&&t0<best){ best=t0; hit=[p.id||0,ox+dx*t0,oy+dy*t0,oz+dz*t0,R[ax]*sg,R[3+ax]*sg,R[6+ax]*sg]; }
+      }
+      return hit||undefined; },
     sset:(i,k,v)=>{ const d=sdata(i); if(k==='SoundId'){ const m=/(\d+)\s*$/.exec(String(v)); d.sid=m?m[1]:''; } else if(k==='Volume') d.vol=+v; else if(k==='Looped') d.loop=!!v; const a=AUD.get(i); if(a){ a.volume=Math.max(0,Math.min(1,d.vol)); a.loop=d.loop; } },
     fall:i=>{ const list=[]; const walk=n=>{ if(n.part&&!n.part.gone&&!n.part.falling) list.push(n.part); n.ch.forEach(walk); }; if(!NODES[i]) return; walk(NODES[i]);
       for(const p of list.slice(0,400)){ dyn(p); let floor=-200; for(const q of near(p.x,p.z,4)){ const top=q.y+q.hh; if(q!==p&&!list.includes(q)&&Math.abs(p.x-q.x)<q.hw&&Math.abs(p.z-q.z)<q.hd&&top<=p.y-p.hh+.1&&top>floor) floor=top; }
@@ -2337,7 +2416,7 @@ function makeLua(){
       const ge=GEL.get(i); if(ge){ const host=par===SG?GUIROOT:GEL.get(par); if(host) host.appendChild(ge); else ge.remove(); }
       let inw=false; for(let x=np;x;x=NODES[x.p]) if(x.id===WS){ inw=true; break; }
       const walk=m=>{ const d=m.data||STORE[m.id];
-        if(inw&&!m.part&&d){ m.data=d; m.part={x:d[0],y:d[1],z:d[2],sx:d[3],sy:d[4],sz:d[5],R:d.slice(6,15),col:d[15],shp:d[16],tr:d[17],cc:d[18]&1,fl:d[18],gone:false}; dyn(m.part); dsync(m.part); }
+        if(inw&&!m.part&&d){ m.data=d; m.part={x:d[0],y:d[1],z:d[2],sx:d[3],sy:d[4],sz:d[5],R:d.slice(6,15),col:d[15],shp:d[16],tr:d[17],cc:d[18]&1,fl:d[18],gone:false,id:m.id}; dyn(m.part); dsync(m.part); }
         else if(!inw&&m.part){ const q=m.part; m.data=[q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,((q.fl||0)&~1)|(q.cc?1:0)]; q.gone=true; dyn(q); dsync(q); if(q.dm){ scene.remove(q.dm); const k=DYN.indexOf(q.dm); if(k>=0) DYN.splice(k,1); } m.part=null; }
         m.ch.forEach(walk); };
       walk(n); },
