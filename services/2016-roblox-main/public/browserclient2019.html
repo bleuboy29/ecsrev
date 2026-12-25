@@ -1281,6 +1281,24 @@ SIGS.DescendantRemoving=1 EVN.DescendantRemoving=1
 local destroy0=METH.Destroy
 function METH.Destroy(o) rs(wrap(N.ws()),'DescendantRemoving'):Fire(o) destroy0(o) end
 METH.Remove=METH.Destroy VIMETH.Remove=VIMETH.Destroy
+-- sounds
+local SPROP={SoundId=1,Volume=1,Looped=1}
+local vkeys=setmetatable({},{__mode='k'}) local vn=0
+for name,act in pairs({Play='play',Stop='stop',Pause='pause',Resume='play'}) do
+ METH[name]=function(o) if N.cls(o.__id)=='Sound' then N.snd(o.__id,act) end end
+ VIMETH[name]=function(o)
+  local d=rawget(o,'_d') if d.c~='Sound' then return end
+  local k=vkeys[o] if not k then vn=vn+1 k=4000000000+vn vkeys[o]=k end
+  for p in pairs(SPROP) do if d.p[p]~=nil then N.sset(k,p,d.p[p]) end end
+  N.snd(k,act)
+ end
+end
+local snew=M.__newindex
+M.__newindex=function(o,key,v)
+ snew(o,key,v)
+ local id=rawget(o,'__id')
+ if id and N.cls(id)=='Sound' then if SPROP[key] then N.sset(id,key,v) elseif key=='Playing' then N.snd(id, v and 'play' or 'stop') end end
+end
 -- old lowercase spellings
 for _,T2 in ipairs({METH,VIMETH}) do
  T2.clone=T2.Clone T2.destroy=T2.Destroy T2.remove=T2.Destroy T2.children=T2.GetChildren T2.getChildren=T2.GetChildren
@@ -1686,6 +1704,19 @@ function meshGeo(id){ let q=MESHC.get(id); if(!q){ q=fetch(ASSET_URL+id).then(r=
     g.userData.sz=[bb.max.x-bb.min.x||1,bb.max.y-bb.min.y||1,bb.max.z-bb.min.z||1]; g.userData.c=[c.x,c.y,c.z]; return g; }); MESHC.set(id,q); } return q; }
 function meshTex(id,cb){ let e=TEXC.get(id); if(e){ if(e.t) cb(e.t); else e.cbs.push(cb); return; } e={t:null,cbs:[cb]}; TEXC.set(id,e);
   new THREE.TextureLoader().load(ASSET_URL+id,t=>{ t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=4; e.t=t; for(const f of e.cbs) f(t); e.cbs=[]; },undefined,()=>{}); }
+const SOUNDS=new Map(), AUD=new Map(), SWAIT=new Set();
+function sdata(i){ let d=SOUNDS.get(i); if(!d) SOUNDS.set(i,d={sid:'',vol:.5,loop:false}); return d; }
+function rbxSound(key,act){
+  const d=SOUNDS.get(key); let a=AUD.get(key);
+  if(act!=='play'){ if(a){ a.pause(); if(act==='stop') a.currentTime=0; } SWAIT.delete(a); return; }
+  if(!d||!d.sid) return;
+  if(!a||a._sid!==d.sid){ if(a) a.pause(); a=new Audio(ASSET_URL+d.sid); a._sid=d.sid; AUD.set(key,a);
+    a.onerror=()=>window.__log('warn','[asset] sound '+d.sid+' failed to load'); }
+  a.volume=Math.max(0,Math.min(1,d.vol)); a.loop=d.loop;
+  if(act==='play'){ if(a.ended) a.currentTime=0; a.play().catch(e=>{ if(e.name==='NotAllowedError') SWAIT.add(a); }); }
+}
+for(const ev of ['pointerdown','keydown']) window.addEventListener(ev,()=>{ for(const a of SWAIT) a.play().catch(()=>{}); SWAIT.clear(); },true);
+function soundClear(){ for(const a of AUD.values()) a.pause(); AUD.clear(); SOUNDS.clear(); SWAIT.clear(); }
 const DECALS=new Map(), DECM=new Map(), DECFAIL=new Set();
 // face order: Right, Top, Back, Left, Bottom, Front -> [u axis, v axis, normal]
 const DFACE=[[[0,0,-1],[0,1,0],[1,0,0]],[[1,0,0],[0,0,-1],[0,1,0]],[[1,0,0],[0,1,0],[0,0,1]],[[0,0,1],[0,1,0],[-1,0,0]],[[1,0,0],[0,0,1],[0,-1,0]],[[-1,0,0],[0,1,0],[0,0,-1]]];
@@ -1723,7 +1754,7 @@ function meshPlace(rec,g){
 function meshKick(){ while(MACT<6&&MQ.length){ const rec=MQ.shift(), gen=MGEN; MACT++;
   meshGeo(rec.m).then(g=>{ if(gen===MGEN) meshPlace(rec,g); },()=>{ if(gen===MGEN) meshPlace(rec,null); }).then(()=>{ MACT--; meshKick(); }); } }
 function clearWorld(){
-  for(const m of MESHL) scene.remove(m); MESHL.length=0; decalClear(); MESHC.clear(); TEXC.clear(); MQ.length=0; MGEN++;
+  for(const m of MESHL) scene.remove(m); MESHL.length=0; decalClear(); soundClear(); MESHC.clear(); TEXC.clear(); MQ.length=0; MGEN++;
   try{ lsUpdate(''); }catch(_){}
   for(const q of BASE) { scene.remove(q.bm); q.bm.geometry.dispose(); } BASE.length=0;
   for(const m of WM){ scene.remove(m); m.geometry.dispose(); } WM.length=0;
@@ -1775,7 +1806,7 @@ function finish(){
   WORKER.terminate();
 }
 function rbxWorker(){
-  let mshs=[],mshN=0; const NEED=new Set(['textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','texture','studspertileu','studspertilev','style','rightsurface','leftsurface','frontsurface','backsurface']);
+  let mshs=[],mshN=0; const NEED=new Set(['textureid','texturecontent','name','size','cframe','color3uint8','color3','color','brickcolor','shape','transparency','cancollide','source','position','anchorpoint','backgroundcolor3','backgroundcolor3uint8','textcolor3','textcolor3uint8','backgroundtransparency','text','textsize','visible','bordersizepixel','textxalignment','rotation','enabled','value','cornerradius','studsoffset','studsoffsetworldspace','face','topsurface','bottomsurface','meshtype','scale','offset','meshid','meshcontent','texture','studspertileu','studspertilev','style','soundid','volume','looped','playing','rightsurface','leftsurface','frontsurface','backsurface']);
   const GUIC=new Set(['ScreenGui','Frame','TextLabel','TextButton','TextBox','ImageLabel','ImageButton','ScrollingFrame','UICorner','BillboardGui','SurfaceGui']);
   const dec=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
   const NOWS=new Set(['ReplicatedStorage','ServerStorage','ServerScriptService','StarterPack','StarterGui','StarterPlayer','Lighting','ReplicatedFirst','Teams','SoundService']); const SZ=20; let buf='',st=[],pr=null,pd=0,sub='',nid=0,nn=0,tree=false,out=new Float32Array(SZ*4000),nb=0,nodes=[],scripts=[],guis=[];
@@ -1817,6 +1848,8 @@ function rbxWorker(){
       if(m&&C&&S) postMessage({t:'dc',id:pa.id,d:{tex:m[1],f:q.face?parseInt(q.face.txt):5,a:num(q.transparency,0),tu:it.c==='Texture'?num(q.studspertileu,2):0,tv:it.c==='Texture'?num(q.studspertilev,2):0,
         pose:st.some(x=>NOWS.has(x.c))?null:{x:+C.X,y:+C.Y,z:+C.Z,sx:+S.X,sy:+S.Y,sz:+S.Z,R:['R00','R01','R02','R10','R11','R12','R20','R21','R22'].map(k=>+C[k])}}});
     }
+    if(it.c==='Sound'){ const t=q.soundid?q.soundid.txt+' '+Object.values(q.soundid.sub).join(' '):'', m=/(?:rbxassetid:\/\/|[?&]id=)(\d+)/i.exec(t), b=k=>!!q[k]&&q[k].txt.trim()==='true';
+      postMessage({t:'sd',id:it.id,d:{sid:m?m[1]:'',vol:num(q.volume,.5),loop:b('looped'),auto:b('playing')&&!st.some(x=>NOWS.has(x.c))}}); }
     if(it.c==='SpecialMesh'){
       const pa=st[st.length-1]; if(pa){ const v=q.scale?q.scale.sub:null, f=x=>{ const n=parseFloat(x); return isNaN(n)?1:n; };
         pa.sm={t:q.meshtype?parseInt(q.meshtype.txt):5, sc:v?[f(v.X),f(v.Y),f(v.Z)]:[1,1,1], id:(q.meshid?q.meshid.txt+' '+Object.values(q.meshid.sub).join(' '):'')+' '+(q.meshcontent?q.meshcontent.txt+' '+Object.values(q.meshcontent.sub).join(' '):''), tx:(q.textureid?q.textureid.txt+' '+Object.values(q.textureid.sub).join(' '):'')+' '+(q.texturecontent?q.texturecontent.txt+' '+Object.values(q.texturecontent.sub).join(' '):'')}; }
@@ -2150,6 +2183,7 @@ function loadPlace(f, fromNet){
     else if(d.t==='s') STORE[d.id]=d.a;
     else if(d.t==='u') for(const g of d.a) w.guis.push(g);
     else if(d.t==='m'){ for(const r of d.a) MQ.push(r); meshKick(); }
+    else if(d.t==='sd'){ SOUNDS.set(d.id,d.d); if(d.d.auto) rbxSound(d.id,'play'); }
     else if(d.t==='dc'){ let a=DECALS.get(d.id); if(!a) DECALS.set(d.id,a=[]); a.push(d.d); }
     else if(d.t==='g') LST=Math.min(.9,d.v*.9);
     else if(d.t==='e'){ window.__log('error','Place: '+d.m); LOADING=false; w.dead=true; w.terminate(); showDisconnected(); }
@@ -2284,6 +2318,8 @@ function makeLua(){
     tp:(x,y,z)=>{ Object.assign(P,{x:x,y:y,z:z,ox:x,oy:y,oz:z,vx:0,vy:0,vz:0}); },
     gr:i=>{ const p=NODES[i]&&NODES[i].part; return p&&p.R?p.R.slice():undefined; },
     rot:(i,...r)=>{ const p=NODES[i]&&NODES[i].part; if(!p) return; dyn(p); p.R=r; dsync(p); },
+    snd:(i,act)=>rbxSound(i,act),
+    sset:(i,k,v)=>{ const d=sdata(i); if(k==='SoundId'){ const m=/(\d+)\s*$/.exec(String(v)); d.sid=m?m[1]:''; } else if(k==='Volume') d.vol=+v; else if(k==='Looped') d.loop=!!v; const a=AUD.get(i); if(a){ a.volume=Math.max(0,Math.min(1,d.vol)); a.loop=d.loop; } },
     fall:i=>{ const list=[]; const walk=n=>{ if(n.part&&!n.part.gone&&!n.part.falling) list.push(n.part); n.ch.forEach(walk); }; if(!NODES[i]) return; walk(NODES[i]);
       for(const p of list.slice(0,400)){ dyn(p); let floor=-200; for(const q of near(p.x,p.z,4)){ const top=q.y+q.hh; if(q!==p&&!list.includes(q)&&Math.abs(p.x-q.x)<q.hw&&Math.abs(p.z-q.z)<q.hd&&top<=p.y-p.hh+.1&&top>floor) floor=top; }
         p.falling=true; let v=0, last=performance.now(); const vx=(Math.random()-.5)*6, vz=(Math.random()-.5)*6;
@@ -2291,7 +2327,7 @@ function makeLua(){
           const end=p.y-p.hh<=floor; if(end){ p.y=floor+p.hh; p.falling=false; } dsync(p); if(!end) requestAnimationFrame(step); }; requestAnimationFrame(step); } },
     clone:i=>{ const copy=(n,pid)=>{ const id=3e9+(++CN), q=n.part;
         const data=q&&q.R&&!q.gone ? [q.x,q.y,q.z,q.sx,q.sy,q.sz,...q.R,q.col,q.shp||0,q.tr,((q.fl||0)&~1)|(q.cc?1:0)] : n.data||STORE[n.id];
-        const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; const dl=DECALS.get(n.id); if(dl) DECALS.set(id,dl.map(d=>Object.assign({},d,{pose:null}))); m.ch=n.ch.map(c=>copy(c,id)); return m; };
+        const m=NODES[id]={id,p:pid,c:n.c,n:n.n,v:n.v,ch:[],data}; const sn=SOUNDS.get(n.id); if(sn) SOUNDS.set(id,Object.assign({},sn)); const dl=DECALS.get(n.id); if(dl) DECALS.set(id,dl.map(d=>Object.assign({},d,{pose:null}))); m.ch=n.ch.map(c=>copy(c,id)); return m; };
       if(!NODES[i]) return 0; const top=copy(NODES[i],0), list=[];
       const gw=(a,b)=>{ const e=GEL.get(a.id), o=e&&e._o; if(o) list.push(Object.assign({},o.g,{id:b.id,p:b.p,bb:null,bg:o.d.bg,bt:o.d.bt,tx:o.d.tx,tc:o.d.tc,vis:String(o.d.vis),en:String(o.d.en)})); a.ch.forEach((c,k)=>gw(c,b.ch[k])); };
       gw(NODES[i],top); if(list.length){ buildGui(list); const e=GEL.get(top.id); if(e) e.remove(); }
@@ -2311,7 +2347,7 @@ function makeLua(){
       return k==='Text'?d.tx:k==='Visible'?d.vis:k==='TextColor3'?f(d.tc):k==='BackgroundColor3'?f(d.bg):d.bt; },
     su:(i,k,a,b,c)=>{ const g=NODES[i]&&NODES[i].g; if(!g) return; const d=g.d, h=()=>(Math.round(a*255)<<16)|(Math.round(b*255)<<8)|Math.round(c*255);
       if(k==='Text') d.tx=String(a); else if(k==='Visible') d.vis=!!a; else if(k==='TextColor3') d.tc=h(); else if(k==='BackgroundColor3') d.bg=h(); else d.bt=+a; applyG(g); },
-    watch:i=>watch.add(i), del:i=>{ { const ge=GEL.get(i); if(ge) ge.remove(); } const n=NODES[i]; if(!n) return; for(const c of [...n.ch]) N.del(c.id); if(n.part){ n.part.gone=true; if(n.part.dm) n.part.dm.visible=false; else dyn(n.part); dsync(n.part); } if(n.p&&NODES[n.p]){ const c=NODES[n.p].ch; c.splice(c.indexOf(n),1); } },
+    watch:i=>watch.add(i), del:i=>{ rbxSound(i,'stop'); { const ge=GEL.get(i); if(ge) ge.remove(); } const n=NODES[i]; if(!n) return; for(const c of [...n.ch]) N.del(c.id); if(n.part){ n.part.gone=true; if(n.part.dm) n.part.dm.visible=false; else dyn(n.part); dsync(n.part); } if(n.p&&NODES[n.p]){ const c=NODES[n.p].ch; c.splice(c.indexOf(n),1); } },
     src:i=>{ const s=WORKER.scripts.find(s=>s.id===i); if(!s) return ''; if(s.l===undefined){ try{ s.l=luau(s.s); }catch(e){ note('Luau conversion failed for '+s.n+': '+e); s.l=s.s; } } return s.l; },
     gp:(i,k)=>{ const p=NODES[i].part; if(!p) return undefined;
       if(k==='p') return [p.x,p.y,p.z]; if(k==='s') return [p.sx,p.sy,p.sz]; if(k==='c') return [((p.col>>16)&255)/255,((p.col>>8)&255)/255,(p.col&255)/255];
