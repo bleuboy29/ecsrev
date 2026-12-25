@@ -1,6 +1,7 @@
 import { createUseStyles } from "react-jss";
 import Link from "../../link";
 import { getTheme, themeType } from "../../../services/theme";
+import { is2021 } from "../../../services/siteYear";
 
 const useStyles = createUseStyles({
   container: {
@@ -59,6 +60,18 @@ const LinkEntry = props => {
 
 const NavigationLinks = props => {
   const s = useStyles();
+  if (is2021(getTheme(), themeType)) {
+    return <div className={`${s.col} col-10 col-lg-5`}>
+      <div className={s.container}>
+        <div className='row'>
+          <LinkEntry url='games'>Discover</LinkEntry>
+          <LinkEntry url='catalog'>Avatar Shop</LinkEntry>
+          <LinkEntry url='develop'>Create</LinkEntry>
+          <LinkEntry url='download'>Download</LinkEntry>
+        </div>
+      </div>
+    </div>
+  }
   return <div className={`${s.col} col-10 col-lg-5`}>
     <div className={s.container}>
       <div className='row'>
