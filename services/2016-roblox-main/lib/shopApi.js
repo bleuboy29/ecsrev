@@ -111,12 +111,14 @@ export async function handleShop(route, req, res, { pool, getSession }) {
   if (rec && req.method === 'GET') {
     const limit = Math.min(Math.max(Number(req.query.numItems) || 10, 1), 20);
     const rows = (await q(
-      `select id, name from public.catalog_items where coalesce(hidden, false) = false and id <> $1
-       and type = (select type from public.catalog_items where id = $1) order by random() limit $2`,
+      `select c.id, c.name, u.id as creator_id, u.username as creator_name from public.catalog_items c
+       left join public."user" u on u.id = (to_jsonb(c)->>'creator_id')::bigint
+       where coalesce(c.hidden, false) = false and c.id <> $1
+       and c.type = (select type from public.catalog_items where id = $1) order by random() limit $2`,
       [Number(req.query.contextAssetId) || 0, limit])).rows;
     return json(200, { data: rows.map(r => ({
       item: { assetId: Number(r.id), name: r.name },
-      creator: { creatorId: 1, creatorType: 'User', name: 'Syntax' },
+      creator: { creatorId: Number(r.creator_id) || 1, creatorType: 'User', name: r.creator_name || 'Syntax' },
     })) });
   }
   return false;
