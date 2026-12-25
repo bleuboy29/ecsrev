@@ -562,6 +562,7 @@ function setTime(t){
   SUN.set(-Math.cos(a), el, .3).normalize();
   let fix=null; try{ fix=JSON.parse(localStorage.getItem('sunDir')); }catch(_){}
   if(Array.isArray(fix)) SUN.fromArray(fix).normalize();
+  else if(window.__sunAuto) SUN.copy(window.__sunAuto);
   const day = cl((el+.12)/.4), w = cl(1-Math.abs(el)*3);
   skyU.uSun.value.copy(SUN); skyU.uDay.value = day;
   sunSpr.material.color.setRGB(1,1-.3*w,1-.55*w); sunSpr.material.opacity = cl((el+.03)*8);
@@ -1078,11 +1079,12 @@ function VM2.Ceil(a) return v3(math.ceil(a.X),math.ceil(a.Y),math.ceil(a.Z)) end
 function VM2.Sign(a) local function s(n) return n>0 and 1 or n<0 and -1 or 0 end return v3(s(a.X),s(a.Y),s(a.Z)) end
 function VM2.Angle(a,b) return math.acos(math.max(-1,math.min(1,a.Unit:Dot(b.Unit)))) end
 local vix=V.__index
-V.__index=function(t,k) return VM2[k] or vix(t,k) end
+local LOW={x='X',y='Y',z='Z',magnitude='Magnitude',unit='Unit'}
+V.__index=function(t,k) local u=LOW[k] if u then return t[u] end return VM2[k] or vix(t,k) end
 
 local function mk(x,y,z,a,b,c,d,e,f,g,h,i)
  local p=v3(x,y,z)
- return setmetatable({m={a,b,c,d,e,f,g,h,i},Position=p,p=p,X=x,Y=y,Z=z,RightVector=v3(a,d,g),UpVector=v3(b,e,h),LookVector=v3(-c,-f,-i),XVector=v3(a,d,g),YVector=v3(b,e,h),ZVector=v3(c,f,i)},CF)
+ return setmetatable({m={a,b,c,d,e,f,g,h,i},Position=p,p=p,X=x,Y=y,Z=z,x=x,y=y,z=z,RightVector=v3(a,d,g),UpVector=v3(b,e,h),LookVector=v3(-c,-f,-i),rightVector=v3(a,d,g),upVector=v3(b,e,h),lookVector=v3(-c,-f,-i),XVector=v3(a,d,g),YVector=v3(b,e,h),ZVector=v3(c,f,i)},CF)
 end
 local function at(p,m) return mk(p.X,p.Y,p.Z,table.unpack(m,1,9)) end
 local ID={1,0,0,0,1,0,0,0,1}
@@ -3419,6 +3421,7 @@ function frame(now){
   faceMats.forEach(m => m.opacity = 1-ta);
   char.visible = ta<1 && !RAG.on;
   cam.position.set(fx+cdx*dist, fy+cdy*dist, fz+cdz*dist);
+  if(!window.__sunAuto&&!LOADING){ const d=cam.getWorldDirection(new THREE.Vector3()); d.y=0; if(d.lengthSq()>.01){ d.normalize().negate(); d.y=1; window.__sunAuto=d.normalize(); setTime(clock); } }
   sky.position.copy(cam.position); sunSpr.position.copy(cam.position).addScaledVector(SUN,850); skyU.uT.value = now/1000;
   cam.lookAt(fx,fy,fz);
 
