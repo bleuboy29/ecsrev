@@ -8,13 +8,13 @@ const pool = new Pool({
 
 // Roblox AssetTypeIds. Body parts get their own types so they never look like accessories.
 const ASSET_TYPE = {
-  Hat: 8, Shirt: 11, Pants: 12, Face: 18, Gear: 19, Package: 32,
+  TShirt: 2, Hat: 8, Shirt: 11, Pants: 12, Face: 18, Gear: 19, Package: 32,
   Head: 17, Torso: 27, RightArm: 28, LeftArm: 29, LeftLeg: 30, RightLeg: 31,
 };
 const BODY_PARTS = ['Head', 'Torso', 'LeftArm', 'RightArm', 'LeftLeg', 'RightLeg'];
 const BY_SUB = {
   accessories: ['Hat'], faces: ['Face'], shirt: ['Shirt'], pants: ['Pants'],
-  clothing: ['Shirt', 'Pants'], packages: ['Package'], teeshirt: [], heads: [],
+  clothing: ['Shirt', 'Pants', 'TShirt'], packages: ['Package'], teeshirt: ['TShirt'], heads: [],
 };
 
 function typesFor(category, subcategory) {
