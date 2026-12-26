@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 
 // pages and endpoints that work without logging in
 const GUEST_OK = [
-  'privacy', 'api', '_next', 'img', 'js', 'registration', 'login', 'newlogin',
+  'maintenance', 'privacy', 'api', '_next', 'img', 'js', 'registration', 'login', 'newlogin',
   'mobileapi', 'device', 'sponsoredpage', 'v2', 'setting', 'game',
   'users/account-info', 'my/account/json', 'my/balance',
 ];
@@ -15,6 +15,16 @@ export function middleware(req) {
 
   // files (images, .html, .js, .ico ...) are always allowed
   if (/\.[a-z0-9]+$/i.test(path)) return NextResponse.next();
+
+  // MAINTENANCE_MODE=1 in Vercel closes every page except these
+  if (process.env.MAINTENANCE_MODE === '1' &&
+      !['/maintenance', '/privacy'].includes(lower) &&
+      !lower.startsWith('/api/') && !lower.startsWith('/_next/')) {
+    const closed = req.nextUrl.clone();
+    closed.pathname = '/maintenance';
+    closed.search = '';
+    return NextResponse.redirect(closed);
+  }
   if (GUEST_OK.some(p => lower === '/' + p || lower.startsWith('/' + p + '/'))) return NextResponse.next();
 
   // same cookie that /api/panel and /api/register use
