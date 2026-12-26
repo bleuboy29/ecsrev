@@ -1393,6 +1393,91 @@ PLR.userId=PLR.UserId PLR.accountAge=PLR.AccountAge PLR.character=PLR.Character
 PLR.isFriendsWith=function() return false end PLR.IsFriendsWith=PLR.isFriendsWith
 PLR.IsInGroup=function() return false end PLR.isInGroup=PLR.IsInGroup
 PLR.GetRankInGroup=function() return 0 end PLR.getRankInGroup=PLR.GetRankInGroup
+
+-- ===== compat: runtime parts anywhere in Workspace, meshes, BrickColor, Anchored =====
+do
+local MESH={BlockMesh=true,SpecialMesh=true,CylinderMesh=true}
+for c in pairs(MESH) do DEFS[c]={Scale=v3(1,1,1),Offset=v3(0,0,0),VertexColor=v3(1,1,1),MeshType=false} end
+
+local PAL={{1,'White',242,243,243},{5,'Brick yellow',215,197,154},{21,'Bright red',196,40,28},{23,'Bright blue',13,105,172},
+{24,'Bright yellow',245,205,48},{26,'Black',27,42,53},{28,'Dark green',40,127,71},{29,'Medium green',161,196,140},{37,'Bright green',75,151,75},
+{38,'Dark orange',160,95,53},{101,'Medium red',218,134,122},{102,'Medium blue',110,153,202},{104,'Bright violet',107,50,124},
+{106,'Bright orange',218,133,65},{107,'Bright bluish green',0,143,156},{119,'Br. yellowish green',164,189,71},{125,'Light orange',234,184,146},
+{135,'Sand blue',116,134,157},{141,'Earth green',39,70,45},{151,'Sand green',120,144,130},{153,'Sand red',149,121,119},{192,'Reddish brown',105,64,40},
+{194,'Medium stone grey',163,162,165},{199,'Dark stone grey',99,95,98},{208,'Light stone grey',229,228,223},{217,'Brown',124,92,70},
+{226,'Cool yellow',253,234,141},{1001,'Institutional white',248,248,248},{1002,'Mid gray',205,205,205},{1003,'Really black',17,17,17},
+{1004,'Really red',255,0,0},{1006,'Alder',180,128,255},{1009,'New Yeller',255,255,0},{1010,'Really blue',0,0,255},{1013,'Toothpaste',0,255,255},
+{1020,'Lime green',0,255,0},{2000,'Grime',127,142,100}}
+local byName,byNum={},{}
+for _,e in ipairs(PAL) do local b={Number=e[1],Name=e[2],Color=c3(e[3]/255,e[4]/255,e[5]/255)} b.r,b.g,b.b=b.Color.R,b.Color.G,b.Color.B byName[e[2]]=b byNum[e[1]]=b PAL[_]=b end
+local function nearest(r,g,b) local best,d=byName['Medium stone grey'],1e9 for _,e in ipairs(PAL) do local x=(e.r-r)^2+(e.g-g)^2+(e.b-b)^2 if x<d then best,d=e,x end end return best end
+BrickColor={new=function(a,g,b) if g then return nearest(a,g,b) end if type(a)=='number' then return byNum[a] or byName['Medium stone grey'] end return byName[a] or byName['Medium stone grey'] end}
+BrickColor.Random=function() return PAL[math.random(#PAL)] end
+for k,n in pairs({White='White',Black='Black',Red='Bright red',Blue='Bright blue',Green='Dark green',Yellow='Bright yellow',Gray='Medium stone grey',DarkGray='Dark stone grey'}) do BrickColor[k]=function() return byName[n] end end
+
+local function inWorld(p) local ws=N.ws() local n=0 while p and n<64 do if rawget(p,'__id')==ws then return true end p=p.Parent n=n+1 end return false end
+local function nodeId(o) if not o then return nil end local id=rawget(o,'__id') if id then return id end local d=rawget(o,'_d') return d and d.id end
+
+local function applyMesh(part)
+  local id=nodeId(part) if not id then return end
+  local m
+  local d=rawget(part,'_d')
+  if d then for _,c in ipairs(d.k) do if MESH[rawget(c,'_d').c] then m=c end end end
+  if m then
+    local p=rawget(m,'_d').p
+    local s,o=p.Scale,p.Offset
+    if p.MeshType and p.MeshType~=false and tostring(p.MeshType.Name)=='FileMesh' then s=v3(1,1,1) end
+    N.mesh(id,s.X,s.Y,s.Z,o.X,o.Y,o.Z)
+  end
+end
+local function meshChanged(m)
+  local d=rawget(m,'_d') local par=d.par if not par then return end
+  local id=nodeId(par) if not id then return end
+  local p=d.p local s,o=p.Scale,p.Offset
+  if p.MeshType and tostring(p.MeshType.Name)=='FileMesh' then s=v3(1,1,1) end
+  N.mesh(id,s.X,s.Y,s.Z,o.X,o.Y,o.Z)
+end
+
+attach=function(o)
+  local d=rawget(o,'_d')
+  local world=d.par~=nil and inWorld(d.par)
+  if isA(d.c,'BasePart') then
+    if world then
+      if not d.id then d.id=N.mk(d.c,d.n)
+        for _,k in ipairs({'Size','Position','CFrame','Color','Transparency','CanCollide'}) do local v=d.p[k] if v~=nil then pushp(d,k,v) end end
+      end
+      N.setpar(d.id,nodeId(d.par) or N.ws())
+      applyMesh(o)
+    elseif d.id then N.del(d.id) d.id=nil end
+  end
+  if MESH[d.c] then meshChanged(o) end
+  for _,c in ipairs(d.k) do if rawget(c,'_d') then attach(c) end end
+end
+
+local vi,vn=VIM.__index,VIM.__newindex
+VIM.__index=function(o,k)
+  if k=='BrickColor' or k=='brickColor' then local c=rawget(o,'_d').p.Color if c then return nearest(c.R,c.G,c.B) end end
+  return vi(o,k)
+end
+VIM.__newindex=function(o,k,v)
+  if k=='BrickColor' or k=='brickColor' then k,v='Color',v.Color end
+  vn(o,k,v)
+  local d=rawget(o,'_d')
+  if MESH[d.c] and (k=='Scale' or k=='Offset' or k=='MeshType') then meshChanged(o) end
+end
+
+local mi,mn=M.__index,M.__newindex
+M.__index=function(o,k)
+  if k=='BrickColor' or k=='brickColor' then local id=rawget(o,'__id') local c=id and N.gp(id,'c') if c then return nearest(c[0],c[1],c[2]) end end
+  if k=='Anchored' then local id=rawget(o,'__id') if id then return N.an(id) end end
+  return mi(o,k)
+end
+M.__newindex=function(o,k,v)
+  if k=='BrickColor' or k=='brickColor' then k,v='Color',v.Color end
+  if k=='Anchored' then local id=rawget(o,'__id') if id then N.san(id,v and true or false) return end end
+  mn(o,k,v)
+end
+end
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
@@ -2504,7 +2589,7 @@ function dyn(p){
   m.castShadow=m.receiveShadow=true; p.dm=m; DYN.push(m); scene.add(m); dsync(p); return m;
 }
 function dsync(p){
-  const m=p.dm; if(!m) return; if(m.userData.stud&&m.geometry.userData.key!==[p.sx,p.sy,p.sz].join()){ m.geometry.dispose(); m.geometry=studGeo(p); } m.position.set(p.x,p.y,p.z); m.scale.set(p.sx,p.sy,p.sz); const r=p.R; m.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1));
+  const m=p.dm; if(!m) return; if(m.userData.stud&&m.geometry.userData.key!==[p.sx,p.sy,p.sz].join()){ m.geometry.dispose(); m.geometry=studGeo(p); } const r=p.R, k=p.mesh||[1,1,1,0,0,0]; m.position.set(p.x+r[0]*k[3]+r[1]*k[4]+r[2]*k[5],p.y+r[3]*k[3]+r[4]*k[4]+r[5]*k[5],p.z+r[6]*k[3]+r[7]*k[4]+r[8]*k[5]); m.scale.set(p.sx*k[0],p.sy*k[1],p.sz*k[2]); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1));
   m.material.color.setHex(p.col); m.material.opacity=1-p.tr; m.material.transparent=p.tr>0; m.visible=!p.gone;
   const ab=Math.abs; grem(p); const i=parts.indexOf(p); if(i>=0) parts.splice(i,1);
   p.hw=(ab(r[0])*p.sx+ab(r[1])*p.sy+ab(r[2])*p.sz)/2; p.hh=(ab(r[3])*p.sx+ab(r[4])*p.sy+ab(r[5])*p.sz)/2; p.hd=(ab(r[6])*p.sx+ab(r[7])*p.sy+ab(r[8])*p.sz)/2;
@@ -2639,7 +2724,7 @@ function makeLua(){
       return k==='Text'?d.tx:k==='Visible'?d.vis:k==='TextColor3'?f(d.tc):k==='BackgroundColor3'?f(d.bg):d.bt; },
     su:(i,k,a,b,c)=>{ const g=NODES[i]&&NODES[i].g; if(!g) return; const d=g.d, h=()=>(Math.round(a*255)<<16)|(Math.round(b*255)<<8)|Math.round(c*255);
       if(k==='Text') d.tx=String(a); else if(k==='Visible') d.vis=!!a; else if(k==='TextColor3') d.tc=h(); else if(k==='BackgroundColor3') d.bg=h(); else d.bt=+a; applyG(g); },
-    watch:i=>watch.add(i), del:i=>{ rbxSound(i,'stop'); { const ge=GEL.get(i); if(ge) ge.remove(); } const n=NODES[i]; if(!n) return; for(const c of [...n.ch]) N.del(c.id); if(n.part){ n.part.gone=true; if(n.part.dm) n.part.dm.visible=false; else dyn(n.part); dsync(n.part); } if(n.p&&NODES[n.p]){ const c=NODES[n.p].ch; c.splice(c.indexOf(n),1); } },
+    watch:i=>watch.add(i), del:i=>{ rbxSound(i,'stop'); { const ge=GEL.get(i); if(ge) ge.remove(); } const n=NODES[i]; if(!n) return; for(const c of [...n.ch]) N.del(c.id); if(n.part){ n.part.gone=true; if(!n.part.dm) dyn(n.part); { const m=n.part.dm; m.visible=false; if(n.id>=1e9&&n.id<2e9){ scene.remove(m); const k=DYN.indexOf(m); if(k>=0) DYN.splice(k,1); m.geometry.dispose(); m.material.dispose(); } } dsync(n.part); } if(n.p&&NODES[n.p]){ const c=NODES[n.p].ch; c.splice(c.indexOf(n),1); } },
     src:i=>{ const s=WORKER.scripts.find(s=>s.id===i); if(!s) return ''; if(s.l===undefined){ try{ s.l=luau(s.s); }catch(e){ note('Luau conversion failed for '+s.n+': '+e); s.l=s.s; } } return s.l; },
     gp:(i,k)=>{ const p=NODES[i].part; if(!p) return undefined;
       if(k==='p') return [p.x,p.y,p.z]; if(k==='s') return [p.sx,p.sy,p.sz]; if(k==='c') return [((p.col>>16)&255)/255,((p.col>>8)&255)/255,(p.col&255)/255];
@@ -2688,6 +2773,9 @@ function makeLua(){
       if(btn){ el.style.cursor='pointer'; el.onclick=()=>fire('MouseButton1Click'); el.onpointerdown=()=>fire('MouseButton1Down'); el.onpointerup=()=>fire('MouseButton1Up'); el.onmouseenter=()=>fire('MouseEnter'); el.onmouseleave=()=>fire('MouseLeave'); }
       pe.appendChild(el); GEL.set(id,el); return id; }
   });
+  N.an=i=>!PH.un.has(i);
+  N.san=(i,v)=>{ if(v) PH.un.delete(i); else PH.un.add(i); };
+  N.mesh=(i,sx,sy,sz,ox,oy,oz)=>{ const p=NODES[i]&&NODES[i].part; if(!p||p.gone) return; dyn(p); p.mesh=[sx,sy,sz,ox,oy,oz]; dsync(p); };
   window.__RBX=N;
   const L=fengari.load(LUA_PRELUDE)(); const LF=n=>{ const f=fengari.load('return '+n)(); return (...a)=>f.call(...a); }; GEVF=LF('__gev');
   const tick=LF('__tick'), fire=LF('__fire'), run=LF('__run'), click=LF('__click'), stop=LF('__stop');
