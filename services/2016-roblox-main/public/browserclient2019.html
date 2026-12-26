@@ -1478,6 +1478,59 @@ M.__newindex=function(o,k,v)
   mn(o,k,v)
 end
 end
+
+-- ===== compat: Velocity / RotVelocity projectiles, Touched on runtime parts =====
+do
+local VP={} -- node id -> script object
+local att0=attach
+attach=function(o)
+  att0(o)
+  local d=rawget(o,'_d')
+  if d.id and VP[d.id]~=o then
+    VP[d.id]=o
+    local v,r=d.p.Velocity,d.p.RotVelocity
+    if v and not d.p.Anchored then r=r or v3(0,0,0) N.vel(d.id,v.X,v.Y,v.Z,r.X,r.Y,r.Z) end
+    if d.s.Touched then N.watch(d.id) end
+  end
+end
+local f0=__fire
+function __fire(id) f0(id) local o=VP[id] if o then local s=rawget(o,'_d').s.Touched if s then s:Fire(HIT) end end end
+local function vel(id) local a=N.gvel(id) if a then return v3(a[0],a[1],a[2]) end return v3(0,0,0) end
+local vi,vn=VIM.__index,VIM.__newindex
+VIM.__index=function(o,k)
+  local d=rawget(o,'_d')
+  if d.id then
+    if k=='Position' then local a=N.gp(d.id,'p') if a then return v3(a[0],a[1],a[2]) end end
+    if k=='Velocity' then return vel(d.id) end
+  end
+  if k=='Velocity' or k=='RotVelocity' then if isA(d.c,'BasePart') then return d.p[k] or v3(0,0,0) end end
+  local r=vi(o,k)
+  if k=='Touched' and d.id then VP[d.id]=o N.watch(d.id) end
+  return r
+end
+VIM.__newindex=function(o,k,v)
+  vn(o,k,v)
+  local d=rawget(o,'_d')
+  if d.id and (k=='Velocity' or k=='RotVelocity') and not d.p.Anchored then
+    local a,r=d.p.Velocity or vel(d.id),d.p.RotVelocity or v3(0,0,0)
+    N.vel(d.id,a.X,a.Y,a.Z,r.X,r.Y,r.Z)
+  end
+end
+local mi,mn=M.__index,M.__newindex
+M.__index=function(o,k)
+  local id=rawget(o,'__id')
+  if id and N.gp(id,'p') then if k=='Velocity' then return vel(id) end if k=='RotVelocity' then return v3(0,0,0) end end
+  return mi(o,k)
+end
+M.__newindex=function(o,k,v)
+  local id=rawget(o,'__id')
+  if id and (k=='Velocity' or k=='RotVelocity') then
+    if k=='Velocity' and not N.an(id) then N.vel(id,v.X,v.Y,v.Z,0,0,0) end
+    return
+  end
+  mn(o,k,v)
+end
+end
 `;
 
 let LOADING = false, LSEL = null, LSF = null, LSS = 0, LST = 0, LS_T0 = 0, LS_WAIT = null;
@@ -2776,6 +2829,17 @@ function makeLua(){
   N.an=i=>!PH.un.has(i);
   N.san=(i,v)=>{ if(v) PH.un.delete(i); else PH.un.add(i); };
   N.mesh=(i,sx,sy,sz,ox,oy,oz)=>{ const p=NODES[i]&&NODES[i].part; if(!p||p.gone) return; dyn(p); p.mesh=[sx,sy,sz,ox,oy,oz]; dsync(p); };
+  const FLY=new Map(); let flyLast=performance.now();
+  N.vel=(i,x,y,z,rx,ry,rz)=>{ const p=NODES[i]&&NODES[i].part; if(!p||p.gone) return; if(!FLY.has(p)&&FLY.size>=250) return; dyn(p); FLY.set(p,{v:[x,y,z],w:[rx,ry,rz],age:0}); };
+  N.gvel=i=>{ const p=NODES[i]&&NODES[i].part, f=p&&FLY.get(p); return f?f.v:undefined; };
+  (function fly(now){ requestAnimationFrame(fly); const dt=Math.min(.05,Math.max(0,((now||flyLast)-flyLast)/1000)); flyLast=now||flyLast; if(!dt||LOADING) return;
+    for(const [p,f] of FLY){ if(p.gone||p.y<-500){ FLY.delete(p); continue; }
+      f.age+=dt; f.v[1]-=196.2*dt; const oy=p.y-p.hh; p.x+=f.v[0]*dt; p.y+=f.v[1]*dt; p.z+=f.v[2]*dt;
+      const w=Math.hypot(f.w[0],f.w[1],f.w[2]);
+      if(w>0){ const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(f.w[0]/w,f.w[1]/w,f.w[2]/w),w*dt).multiply(physQ(p.R)), e=new THREE.Matrix4().makeRotationFromQuaternion(q).elements; p.R=[e[0],e[4],e[8],e[1],e[5],e[9],e[2],e[6],e[10]]; }
+      if(f.v[1]<0&&f.age>.5){ let top=-Infinity; for(const s of near(p.x,p.z,4)){ const t=s.y+s.hh; if(s!==p&&s.cc&&!s.gone&&Math.abs(p.x-s.x)<s.hw&&Math.abs(p.z-s.z)<s.hd&&t<=oy+.5&&t>top) top=t; }
+        if(p.y-p.hh<=top){ p.y=top+p.hh; FLY.delete(p); } }
+      dsync(p); } })();
   window.__RBX=N;
   const L=fengari.load(LUA_PRELUDE)(); const LF=n=>{ const f=fengari.load('return '+n)(); return (...a)=>f.call(...a); }; GEVF=LF('__gev');
   const tick=LF('__tick'), fire=LF('__fire'), run=LF('__run'), click=LF('__click'), stop=LF('__stop');
