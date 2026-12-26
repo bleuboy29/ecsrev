@@ -1151,6 +1151,7 @@ CF.__add=function(a,v) return at(a.Position+v,a.m) end
 CF.__sub=function(a,v) return at(a.Position-v,a.m) end
 
 CFrame={identity=at(v3(0,0,0),ID)}
+for o,n in pairs({inverse='Inverse',lerp='Lerp',toWorldSpace='ToWorldSpace',toObjectSpace='ToObjectSpace',pointToWorldSpace='PointToWorldSpace',pointToObjectSpace='PointToObjectSpace',vectorToWorldSpace='VectorToWorldSpace',vectorToObjectSpace='VectorToObjectSpace',components='GetComponents',toEulerAnglesXYZ='ToEulerAnglesXYZ'}) do C[o]=C[n] end
 function CFrame.new(x,y,z,a,b,c,d,e,f,g,h,i)
  if type(x)=='table' then if y then return look(x,y-x) end return at(x,ID) end
  if d and not e then return at(v3(x,y,z),fq(a,b,c,d)) end
