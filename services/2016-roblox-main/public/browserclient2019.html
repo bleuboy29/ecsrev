@@ -504,6 +504,17 @@ function wbReset(){ WB.x0=WB.y0=WB.z0=1e9; WB.x1=WB.y1=WB.z1=-1e9; }
 
 let GQ = 1, CAMFAR = 2000;
 const GQ_MAP = [1024,1024,2048,2048,2048,2048,4096,4096,4096,4096];
+const AQ={t:performance.now(),n:0,low:false,s:1,good:0};
+function adaptQuality(){
+  const now=performance.now(); AQ.n++;
+  if(now-AQ.t<1500) return;
+  const fps=AQ.n*1000/(now-AQ.t); AQ.t=now; AQ.n=0;
+  if(GQ>2) return;
+  AQ.low=fps<40; AQ.good=fps>55?AQ.good+1:0;
+  let s=AQ.s;
+  if(fps<45) s=Math.max(.6,s-.15); else if(AQ.good>=3){ s=Math.min(1,s+.1); AQ.good=0; }
+  if(s!==AQ.s){ AQ.s=s; renderer.setPixelRatio(s); renderer.setSize(innerWidth,innerHeight); }
+}
 function gqApply(q){
   GQ = Math.max(1, Math.min(10, q|0 || 1));
   const t = (GQ-1)/9;
@@ -2643,9 +2654,12 @@ function dyn(p){
   if(!p.shp&&((p.fl||0)&~35)){ m.geometry=studGeo(p); m.material.onBeforeCompile=MATS.o.onBeforeCompile; m.userData.stud=1; }
   m.castShadow=m.receiveShadow=true; p.dm=m; DYN.push(m); scene.add(m); dsync(p); return m;
 }
-function dsync(p){
+function dsync(p,lazy){
   const m=p.dm; if(!m) return; if(m.userData.stud&&m.geometry.userData.key!==[p.sx,p.sy,p.sz].join()){ m.geometry.dispose(); m.geometry=studGeo(p); } const r=p.R, k=p.mesh||[1,1,1,0,0,0]; m.position.set(p.x+r[0]*k[3]+r[1]*k[4]+r[2]*k[5],p.y+r[3]*k[3]+r[4]*k[4]+r[5]*k[5],p.z+r[6]*k[3]+r[7]*k[4]+r[8]*k[5]); m.scale.set(p.sx*k[0],p.sy*k[1],p.sz*k[2]); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1));
   m.material.color.setHex(p.col); m.material.opacity=1-p.tr; m.material.transparent=p.tr>0; m.visible=!p.gone;
+  const sm=Math.max(p.sx,p.sy,p.sz); m.castShadow=sm>=(DYN.length>150?8:2);
+  if(lazy&&p.cl&&Math.abs(p.x-p.cl[0])+Math.abs(p.y-p.cl[1])+Math.abs(p.z-p.cl[2])<.6) return;
+  p.cl=[p.x,p.y,p.z];
   const ab=Math.abs; grem(p); const i=parts.indexOf(p); if(i>=0) parts.splice(i,1);
   p.hw=(ab(r[0])*p.sx+ab(r[1])*p.sy+ab(r[2])*p.sz)/2; p.hh=(ab(r[3])*p.sx+ab(r[4])*p.sy+ab(r[5])*p.sz)/2; p.hd=(ab(r[6])*p.sx+ab(r[7])*p.sy+ab(r[8])*p.sz)/2;
   if(_isTilt(r)){ p.ob=1; p.ox=p.sx; p.oy=p.sy; p.oz=p.sz; p.oR=r; p.oax=null; } else p.ob=0;
@@ -2682,7 +2696,7 @@ function physScan(){
   for(const id of PH.un){ const n=NODES[id]; if(!n||!n.part||PH.done.has(id)||n.part.gone||!n.part.cc||!n.part.R) continue;
     let x=n; while(x&&x.id!==WS) x=NODES[x.p]; if(x){ n.part.id=id; free.add(n.part); } }
   if(!free.size) return;
-  if(!PH.w){ PH.w=new CANNON.World(); PH.w.gravity.set(0,-196.2,0); PH.w.broadphase=new CANNON.SAPBroadphase(PH.w); PH.w.solver.iterations=20; PH.w.allowSleep=true; PH.w.defaultContactMaterial.friction=.5; PH.w.defaultContactMaterial.restitution=0; }
+  if(!PH.w){ PH.w=new CANNON.World(); PH.w.gravity.set(0,-196.2,0); PH.w.broadphase=new CANNON.SAPBroadphase(PH.w); PH.w.solver.iterations=7; PH.w.allowSleep=true; PH.w.defaultContactMaterial.friction=.5; PH.w.defaultContactMaterial.restitution=0; }
   const around=p=>near(p.x,p.z,Math.max(p.hw,p.hd)+1);
   const made=[], bodyOf=new Map(), statics=new Map(), hinges=[];
   const still=q=>{ let g=statics.get(q); if(g) return g; g=new CANNON.Body({mass:0}); const R=q.oR||q.R; let h;
@@ -2699,7 +2713,7 @@ function physScan(){
     if(asm.length>PH_MAX_ASM||PH.n+asm.length>PH_MAX_ALL){ window.__log('warn','[physics] assembly of '+asm.length+' parts is too big, left static'); continue; }
     PH.n+=asm.length;
     let m=0,cx=0,cy=0,cz=0; for(const p of asm){ const v=p.sx*p.sy*p.sz; m+=v; cx+=p.x*v; cy+=p.y*v; cz+=p.z*v; } cx/=m; cy/=m; cz/=m;
-    const b=new CANNON.Body({mass:Math.max(1,m*.7)}); b.position.set(cx,cy,cz); b.sleepSpeedLimit=.5; b.sleepTimeLimit=.5; b.angularDamping=.2;
+    const b=new CANNON.Body({mass:Math.max(1,m*.7)}); b.position.set(cx,cy,cz); b.sleepSpeedLimit=1.5; b.sleepTimeLimit=.3; b.angularDamping=.35; b.linearDamping=.05;
     const list=asm.map(p=>{ const q=physQ(p.R), off=new CANNON.Vec3(p.x-cx,p.y-cy,p.z-cz); b.addShape(new CANNON.Box(physHalf(p)),off,new CANNON.Quaternion(q.x,q.y,q.z,q.w)); bodyOf.set(p,b); return {p,q,off:new THREE.Vector3(off.x,off.y,off.z)}; });
     PH.w.addBody(b); PH.bodies.push({b,list}); made.push({asm,cx,cy,cz}); hinges.push(...hg);
   }
@@ -2721,15 +2735,19 @@ function physLoop(now){
   if(LOADING||!WS) { PH.scan=now+1500; return; }
   if(now>PH.scan){ PH.scan=now+2000; physScan(); }
   if(!PH.w||!dt) return;
-  PH.w.step(1/120,dt,6);
+  const t0=performance.now();
+  if((PH.cost||0)>9) PH.w.step(1/45,dt,1); else PH.w.step(1/60,dt,2);
+  PH.cost=(PH.cost||0)*.8+(performance.now()-t0)*.2;
   const v=new THREE.Vector3(), bq=new THREE.Quaternion(), mx=new THREE.Matrix4();
-  for(const {b,list} of PH.bodies){ if(b.sleepState===CANNON.Body.SLEEPING||b.position.y<-500) continue;
+  for(let bi=PH.bodies.length-1;bi>=0;bi--){ const {b,list}=PH.bodies[bi];
+    if(b.position.y<-150){ PH.w.remove(b); PH.bodies.splice(bi,1); for(const it of list) if(it.p.dm) it.p.dm.visible=false; continue; }
+    if(b.sleepState===CANNON.Body.SLEEPING) continue;
     bq.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
     for(const it of list){ const p=it.p; if(p.gone) continue; v.copy(it.off).applyQuaternion(bq);
       const x=b.position.x+v.x, y=b.position.y+v.y, z=b.position.z+v.z, e=mx.makeRotationFromQuaternion(bq.clone().multiply(it.q)).elements;
       const R=[e[0],e[4],e[8],e[1],e[5],e[9],e[2],e[6],e[10]];
       if(Math.hypot(x-p.x,y-p.y,z-p.z)<.01&&R.every((n,i)=>Math.abs(n-p.R[i])<.002)) continue;
-      dyn(p); p.x=x; p.y=y; p.z=z; p.R=R; dsync(p); } }
+      dyn(p); p.x=x; p.y=y; p.z=z; p.R=R; dsync(p,true); } }
 }
 
 const TERR=[];
@@ -3995,7 +4013,8 @@ function frame(now){
     if(Math.abs(nn-cam.near)>cam.near*.05 || cam.far!==CAMFAR){ cam.near=nn; cam.far=CAMFAR; cam.updateProjectionMatrix(); } }
   const ts = 2*SHR/sun.shadow.mapSize.x, sx = Math.round((SHC?SHC.x:P.x)/ts)*ts, sz = Math.round((SHC?SHC.z:P.z)/ts)*ts, sy = SHC?SHC.y:P.y, SD = SHR*2.25;
   sun.position.set(sx+L.x*SD,sy+L.y*SD,sz+L.z*SD); fill.position.copy(sun.position); sun.target.position.set(sx,sy,sz); sun.target.updateMatrixWorld();
-  if(GQ<=2 && (SF++&1)===0) renderer.shadowMap.needsUpdate = true;
+  adaptQuality();
+  if(GQ<=2 && (SF++ % (AQ.low?5:2))===0) renderer.shadowMap.needsUpdate = true;
   if(RD<1e8){
     RDcull=true; const cx=cam.position.x, cy3=cam.position.y, cz=cam.position.z, r2=RD*RD;
     for(const m of WM){ const s=m.geometry.boundingSphere, dx=s.center.x-cx, dy=s.center.y-cy3, dz=s.center.z-cz, rr=RD+s.radius; m.visible=dx*dx+dy*dy+dz*dz<rr*rr; }
